@@ -1949,32 +1949,43 @@ table.data-table tr:hover td {
   cursor: not-allowed;
 }
 
-/* PRINT MEDIA STYLESHEET */
+/* PRINT MEDIA & LANDSCAPE DOWNLOAD STYLESHEET */
+@page {
+  size: A4 landscape;
+  margin: 6mm 8mm;
+}
+
 @media print {
-  .app-attribution {
-    display: none !important;
+  @page {
+    size: A4 landscape;
+    margin: 6mm 8mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 9pt !important;
+    font-size: 8.5pt !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  @page {
-    size: landscape;
-    margin: 8mm 6mm;
-  }
-
+  .app-attribution,
+  .no-print,
   .sidebar,
   .mobile-topbar,
   .pdf-filter-panel,
   .pdf-actions-row,
   .pdf-pagination,
-  .pdf-modal-backdrop,
+  .pdf-modal-backdrop:not(.printable-modal),
   header,
   nav,
-  button {
+  button,
+  .btn {
     display: none !important;
   }
 
@@ -1982,18 +1993,22 @@ table.data-table tr:hover td {
     display: block !important;
     padding: 0 !important;
     margin: 0 !important;
+    width: 100% !important;
   }
 
   .main-content {
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
+    width: 100% !important;
   }
 
   .pdf-report-card {
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
   }
 
   .pdf-official-header {
@@ -2003,13 +2018,15 @@ table.data-table tr:hover td {
   }
 
   .pdf-college-title {
-    font-size: 12pt !important;
+    font-size: 13pt !important;
     color: #000000 !important;
+    font-weight: 800 !important;
   }
 
   .pdf-report-title {
-    font-size: 10.5pt !important;
+    font-size: 11pt !important;
     color: #000000 !important;
+    font-weight: 700 !important;
   }
 
   .pdf-meta-grid {
@@ -2017,30 +2034,45 @@ table.data-table tr:hover td {
     border: 1px solid #000000 !important;
     padding: 4px 6px !important;
     font-size: 8pt !important;
+    margin-bottom: 8px !important;
   }
 
   .pdf-table-wrapper {
     max-height: none !important;
     overflow: visible !important;
     border: 1px solid #000000 !important;
+    width: 100% !important;
   }
 
   .pdf-sheet-table {
     width: 100% !important;
-    font-size: 7.5pt !important;
+    font-size: 7pt !important;
+    border-collapse: collapse !important;
   }
 
   .pdf-sheet-table th,
   .pdf-sheet-table td {
     border: 0.5pt solid #000000 !important;
-    padding: 2px 3px !important;
+    padding: 2.5pt 3pt !important;
     color: #000000 !important;
     background: transparent !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .pdf-sheet-table thead {
+    display: table-header-group !important;
   }
 
   .pdf-sheet-table thead th {
-    background: #e5e5e5 !important;
+    background: #e2e8f0 !important;
     color: #000000 !important;
+    font-weight: 700 !important;
+  }
+
+  .pdf-sheet-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
   .pdf-col-sno,
@@ -2056,6 +2088,49 @@ table.data-table tr:hover td {
     border: none !important;
     font-weight: bold !important;
   }
+
+  /* Printable Monthly Day-Wise Register styles in landscape */
+  .printable-monthly-report {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  .printable-monthly-report table {
+    width: 100% !important;
+    font-size: 7pt !important;
+    border-collapse: collapse !important;
+  }
+
+  .printable-monthly-report th,
+  .printable-monthly-report td {
+    border: 0.5pt solid #000000 !important;
+    padding: 2pt 3pt !important;
+    color: #000000 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .printable-monthly-report thead {
+    display: table-header-group !important;
+  }
+
+  .printable-monthly-report thead th {
+    background: #e2e8f0 !important;
+    color: #000000 !important;
+    font-weight: 700 !important;
+  }
+
+  .printable-only-header {
+    display: block !important;
+  }
 }
+
+.printable-only-header {
+  display: none;
+}
+
 
 

@@ -208,8 +208,8 @@ export interface ComprehensiveAttendanceRow {
     "PowerBI Lab"?: SubjectAttendanceStat;
     [key: string]: SubjectAttendanceStat | undefined;
   };
-  crt: SubjectAttendanceStat;
-  es: SubjectAttendanceStat;
+  crt?: SubjectAttendanceStat;
+  es?: SubjectAttendanceStat;
   total_max: number;
   total_obtained: number;
   percentage: number;

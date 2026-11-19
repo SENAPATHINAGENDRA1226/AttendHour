@@ -33,6 +33,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
   // Report Data
   const [reportRows, setReportRows] = useState<ComprehensiveAttendanceRow[]>([]);
   const [subjectNames, setSubjectNames] = useState<string[]>([]);
+  const [hasCrt, setHasCrt] = useState(false);
+  const [hasEs, setHasEs] = useState(false);
   const [loadingReport, setLoadingReport] = useState(false);
   const [reportError, setReportError] = useState("");
 
@@ -52,7 +54,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     if (subjectNames && subjectNames.length > 0) {
       return subjectNames.map((name) => ({ key: name, label: name }));
     }
-    return SUBJECT_COLUMNS;
+    return [];
   }, [subjectNames]);
 
   // Filter States
@@ -111,6 +113,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
         if (res.data.subject_names && Array.isArray(res.data.subject_names)) {
           setSubjectNames(res.data.subject_names);
         }
+        setHasCrt(Boolean(res.data.has_crt));
+        setHasEs(Boolean(res.data.has_es));
         if (res.data.college_name) setCollegeName(res.data.college_name);
         if (res.data.academic_year) setAcademicYear(res.data.academic_year);
         if (res.data.semester) setSemester(res.data.semester);
@@ -191,11 +195,11 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
         valA = a.subjects[subKey]?.percentage ?? 0;
         valB = b.subjects[subKey]?.percentage ?? 0;
       } else if (sortField === "crt") {
-        valA = a.crt.percentage;
-        valB = b.crt.percentage;
+        valA = a.crt?.percentage ?? 0;
+        valB = b.crt?.percentage ?? 0;
       } else if (sortField === "es") {
-        valA = a.es.percentage;
-        valB = b.es.percentage;
+        valA = a.es?.percentage ?? 0;
+        valB = b.es?.percentage ?? 0;
       }
 
       if (typeof valA === "string") {
@@ -222,10 +226,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
       "Roll Number",
       "Name of the Student",
       ...subjectColumns.flatMap((sub) => [`${sub.label} Held`, `${sub.label} Attended`]),
-      "CRT Held",
-      "CRT Attended",
-      "ES Held",
-      "ES Attended",
+      ...(hasCrt ? ["CRT Held", "CRT Attended"] : []),
+      ...(hasEs ? ["ES Held", "ES Attended"] : []),
       "Total Maximum",
       "Total Obtained",
       "Overall %",
@@ -247,10 +249,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
           r.subjects[sub.key]?.held ?? 0,
           r.subjects[sub.key]?.attended ?? 0,
         ]),
-        r.crt?.held ?? 0,
-        r.crt?.attended ?? 0,
-        r.es?.held ?? 0,
-        r.es?.attended ?? 0,
+        ...(hasCrt ? [r.crt?.held ?? 0, r.crt?.attended ?? 0] : []),
+        ...(hasEs ? [r.es?.held ?? 0, r.es?.attended ?? 0] : []),
         r.total_max.toFixed(1),
         r.total_obtained.toFixed(1),
         `${r.percentage.toFixed(1)}%`,
@@ -268,8 +268,32 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     link.remove();
   };
 
-  const handlePrint = () => {
-    window.print();
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printOrientation, setPrintOrientation] = useState<"landscape" | "portrait">("landscape");
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setIsPrinting(false);
+    };
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => window.removeEventListener("afterprint", handleAfterPrint);
+  }, []);
+
+  const handlePrint = (orientation: "landscape" | "portrait" = printOrientation) => {
+    setPrintOrientation(orientation);
+    setIsPrinting(true);
+
+    let style = document.getElementById("dynamic-print-orientation");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "dynamic-print-orientation";
+      document.head.appendChild(style);
+    }
+    style.innerHTML = `@page { size: ${orientation === "landscape" ? "A4 landscape" : "A4 portrait"} !important; margin: 6mm 8mm !important; }`;
+
+    setTimeout(() => {
+      window.print();
+    }, 120);
   };
 
   const getPercentageClass = (pct: number) => {
@@ -386,7 +410,55 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
           </div>
 
           {!isFacultyView ? (
-            <div className="pdf-action-buttons">
+            <div className="pdf-action-buttons" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {/* Orientation toggle */}
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 6,
+                  padding: "2px 4px",
+                }}
+              >
+                <button
+                  type="button"
+                  style={{
+                    padding: "4px 8px",
+                    fontSize: "0.75rem",
+                    borderRadius: 4,
+                    border: "none",
+                    cursor: "pointer",
+                    backgroundColor: printOrientation === "landscape" ? "var(--primary)" : "transparent",
+                    color: printOrientation === "landscape" ? "#ffffff" : "var(--ink-muted)",
+                    fontWeight: printOrientation === "landscape" ? 700 : 500,
+                  }}
+                  onClick={() => setPrintOrientation("landscape")}
+                  title="Landscape ratio (16:9 / A4 wide) - Recommended for wide student tables"
+                >
+                  🖼️ Landscape (Wide)
+                </button>
+                <button
+                  type="button"
+                  style={{
+                    padding: "4px 8px",
+                    fontSize: "0.75rem",
+                    borderRadius: 4,
+                    border: "none",
+                    cursor: "pointer",
+                    backgroundColor: printOrientation === "portrait" ? "var(--primary)" : "transparent",
+                    color: printOrientation === "portrait" ? "#ffffff" : "var(--ink-muted)",
+                    fontWeight: printOrientation === "portrait" ? 700 : 500,
+                  }}
+                  onClick={() => setPrintOrientation("portrait")}
+                  title="Portrait ratio"
+                >
+                  📄 Portrait
+                </button>
+              </div>
+
               <button
                 className="pdf-btn"
                 onClick={handleExportExcel}
@@ -397,19 +469,19 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
               </button>
               <button
                 className="pdf-btn"
-                onClick={handlePrint}
+                onClick={() => handlePrint(printOrientation)}
                 disabled={reportRows.length === 0}
-                title="Export as PDF / Print preview"
+                title={`Export as ${printOrientation.toUpperCase()} PDF`}
               >
-                📄 Export PDF
+                📄 Download PDF ({printOrientation === "landscape" ? "Landscape" : "Portrait"})
               </button>
               <button
                 className="pdf-btn primary"
-                onClick={handlePrint}
+                onClick={() => handlePrint(printOrientation)}
                 disabled={reportRows.length === 0}
-                title="Print Attendance Register"
+                title={`Print in ${printOrientation.toUpperCase()} format`}
               >
-                🖨️ Print Report
+                🖨️ Print Report ({printOrientation === "landscape" ? "Landscape" : "Portrait"})
               </button>
             </div>
           ) : (
@@ -487,26 +559,30 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                     ))}
 
                     {/* CRT */}
-                    <th
-                      colSpan={2}
-                      className="th-summary"
-                      onClick={() => handleSort("crt")}
-                      style={{ cursor: "pointer" }}
-                      title="Click to sort by CRT percentage"
-                    >
-                      CRT
-                    </th>
+                    {hasCrt && (
+                      <th
+                        colSpan={2}
+                        className="th-summary"
+                        onClick={() => handleSort("crt")}
+                        style={{ cursor: "pointer" }}
+                        title="Click to sort by CRT percentage"
+                      >
+                        CRT
+                      </th>
+                    )}
 
                     {/* ES */}
-                    <th
-                      colSpan={2}
-                      className="th-summary"
-                      onClick={() => handleSort("es")}
-                      style={{ cursor: "pointer" }}
-                      title="Click to sort by ES percentage"
-                    >
-                      ES
-                    </th>
+                    {hasEs && (
+                      <th
+                        colSpan={2}
+                        className="th-summary"
+                        onClick={() => handleSort("es")}
+                        style={{ cursor: "pointer" }}
+                        title="Click to sort by ES percentage"
+                      >
+                        ES
+                      </th>
+                    )}
 
                     {/* TOTAL */}
                     <th
@@ -542,12 +618,20 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                     ))}
 
                     {/* CRT Subcolumns */}
-                    <th>Held</th>
-                    <th className="group-end">Attended</th>
+                    {hasCrt && (
+                      <>
+                        <th>Held</th>
+                        <th className="group-end">Attended</th>
+                      </>
+                    )}
 
                     {/* ES Subcolumns */}
-                    <th>Held</th>
-                    <th className="group-end">Attended</th>
+                    {hasEs && (
+                      <>
+                        <th>Held</th>
+                        <th className="group-end">Attended</th>
+                      </>
+                    )}
 
                     {/* TOTAL Subcolumns */}
                     <th>Maximum</th>
@@ -556,8 +640,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                 </thead>
 
                 <tbody>
-                  {paginatedRows.length > 0 ? (
-                    paginatedRows.map((row) => (
+                  {(isPrinting ? filteredAndSortedRows : paginatedRows).length > 0 ? (
+                    (isPrinting ? filteredAndSortedRows : paginatedRows).map((row) => (
                       <tr
                         key={row.student_id}
                         className="clickable-row"
@@ -585,12 +669,20 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                         })}
 
                         {/* CRT: Held | Attended */}
-                        <td className="num-cell">{row.crt?.held ?? 0}</td>
-                        <td className="num-cell group-end">{row.crt?.attended ?? 0}</td>
+                        {hasCrt && (
+                          <>
+                            <td className="num-cell">{row.crt?.held ?? 0}</td>
+                            <td className="num-cell group-end">{row.crt?.attended ?? 0}</td>
+                          </>
+                        )}
 
                         {/* ES: Held | Attended */}
-                        <td className="num-cell">{row.es?.held ?? 0}</td>
-                        <td className="num-cell group-end">{row.es?.attended ?? 0}</td>
+                        {hasEs && (
+                          <>
+                            <td className="num-cell">{row.es?.held ?? 0}</td>
+                            <td className="num-cell group-end">{row.es?.attended ?? 0}</td>
+                          </>
+                        )}
 
                         {/* TOTAL: Maximum | Obtained */}
                         <td className="num-cell total-cell">{row.total_max.toFixed(1)}</td>
@@ -606,7 +698,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={subjectColumns.length * 2 + 10} style={{ textAlign: "center", padding: "32px 16px", color: "#64748b", fontWeight: 500 }}>
+                      <td colSpan={subjectColumns.length * 2 + (hasCrt ? 2 : 0) + (hasEs ? 2 : 0) + 6} style={{ textAlign: "center", padding: "32px 16px", color: "#64748b", fontWeight: 500 }}>
                         {selectedSectionId
                           ? "No attendance records found for this section in the database."
                           : "Please select a section above to view the attendance report."}
@@ -813,36 +905,40 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                       </tr>
                     );
                   })}
-                  <tr>
-                    <td style={{ fontWeight: 600 }}>CRT (Campus Recruitment Training)</td>
-                    <td style={{ textAlign: "center" }}>{selectedStudent.crt?.held ?? 0}</td>
-                    <td style={{ textAlign: "center" }}>{selectedStudent.crt?.attended ?? 0}</td>
-                    <td style={{ textAlign: "center", fontWeight: 700 }}>
-                      {selectedStudent.crt?.percentage.toFixed(1) ?? "0.0"}%
-                    </td>
-                    <td style={{ textAlign: "center" }}>
-                      <span className={`pct-badge ${getPercentageClass(selectedStudent.crt?.percentage ?? 0)}`}>
-                        {getPercentageClass(selectedStudent.crt?.percentage ?? 0) === "satisfactory"
-                          ? "Good"
-                          : "Low"}
-                      </span>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ fontWeight: 600 }}>ES (Environmental Science)</td>
-                    <td style={{ textAlign: "center" }}>{selectedStudent.es?.held ?? 0}</td>
-                    <td style={{ textAlign: "center" }}>{selectedStudent.es?.attended ?? 0}</td>
-                    <td style={{ textAlign: "center", fontWeight: 700 }}>
-                      {selectedStudent.es?.percentage.toFixed(1) ?? "0.0"}%
-                    </td>
-                    <td style={{ textAlign: "center" }}>
-                      <span className={`pct-badge ${getPercentageClass(selectedStudent.es?.percentage ?? 0)}`}>
-                        {getPercentageClass(selectedStudent.es?.percentage ?? 0) === "satisfactory"
-                          ? "Good"
-                          : "Low"}
-                      </span>
-                    </td>
-                  </tr>
+                  {hasCrt && (
+                    <tr>
+                      <td style={{ fontWeight: 600 }}>CRT (Campus Recruitment Training)</td>
+                      <td style={{ textAlign: "center" }}>{selectedStudent.crt?.held ?? 0}</td>
+                      <td style={{ textAlign: "center" }}>{selectedStudent.crt?.attended ?? 0}</td>
+                      <td style={{ textAlign: "center", fontWeight: 700 }}>
+                        {selectedStudent.crt?.percentage.toFixed(1) ?? "0.0"}%
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        <span className={`pct-badge ${getPercentageClass(selectedStudent.crt?.percentage ?? 0)}`}>
+                          {getPercentageClass(selectedStudent.crt?.percentage ?? 0) === "satisfactory"
+                            ? "Good"
+                            : "Low"}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  {hasEs && (
+                    <tr>
+                      <td style={{ fontWeight: 600 }}>ES (Environmental Science)</td>
+                      <td style={{ textAlign: "center" }}>{selectedStudent.es?.held ?? 0}</td>
+                      <td style={{ textAlign: "center" }}>{selectedStudent.es?.attended ?? 0}</td>
+                      <td style={{ textAlign: "center", fontWeight: 700 }}>
+                        {selectedStudent.es?.percentage.toFixed(1) ?? "0.0"}%
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        <span className={`pct-badge ${getPercentageClass(selectedStudent.es?.percentage ?? 0)}`}>
+                          {getPercentageClass(selectedStudent.es?.percentage ?? 0) === "satisfactory"
+                            ? "Good"
+                            : "Low"}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
                   <tr className="total-row">
                     <td>TOTAL OVERALL ATTENDANCE</td>
                     <td style={{ textAlign: "center" }}>{selectedStudent.total_max.toFixed(1)}</td>

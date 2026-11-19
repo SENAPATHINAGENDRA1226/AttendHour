@@ -56,9 +56,10 @@ export default function AdminReports() {
     setLoadingSubjects(true);
     try {
       const subRes = await api.get<Subject[]>("/admin/subjects", { params: { section_id: secId } });
-      setSubjects(subRes.data);
-      if (subRes.data.length > 0) {
-        setSubjectId(String(subRes.data[0].id));
+      const validSubs = subRes.data.filter((s) => !["00", "01"].includes(s.code));
+      setSubjects(validSubs);
+      if (validSubs.length > 0) {
+        setSubjectId(String(validSubs[0].id));
       } else {
         setSubjectId("");
       }
@@ -123,9 +124,25 @@ export default function AdminReports() {
     }
   }
 
+  function handlePrintMonthly() {
+    let style = document.getElementById("dynamic-print-orientation");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "dynamic-print-orientation";
+      document.head.appendChild(style);
+    }
+    style.innerHTML = `@page { size: A4 landscape !important; margin: 6mm 8mm !important; }`;
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  const selectedSectionObj = sections.find((s) => String(s.id) === String(sectionId));
+  const selectedSubjectObj = subjects.find((s) => String(s.id) === String(subjectId));
+
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+      <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
         <div>
           <h1 className="page-heading" style={{ margin: 0 }}>Attendance Reports</h1>
           <p className="page-subheading" style={{ margin: "4px 0 0 0" }}>
@@ -175,7 +192,7 @@ export default function AdminReports() {
           {sectionsError && <ErrorBanner message={sectionsError} onRetry={loadSections} />}
           {error && <ErrorBanner message={error} onRetry={() => loadReport()} />}
 
-          <div className="card">
+          <div className="card no-print">
             <form onSubmit={loadReport} className="form-grid">
               <div>
                 <label>Section</label>
@@ -232,12 +249,44 @@ export default function AdminReports() {
           {loading && <Spinner label="Generating attendance report…" />}
 
           {!loading && rows.length > 0 && (
-            <div className="card" style={{ overflowX: "auto" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div className="card printable-monthly-report" style={{ overflowX: "auto" }}>
+              {/* Printable header rendered only during print/PDF */}
+              <div className="printable-only-header" style={{ marginBottom: 12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", borderBottom: "2px solid #000", paddingBottom: 6 }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: "14pt", fontWeight: 800 }}>ATTENDANCE REGISTER (MONTHLY)</h2>
+                    <div style={{ fontSize: "9pt", color: "#333", marginTop: 2 }}>
+                      Department of Computer Science &amp; Engineering
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right", fontSize: "8pt", color: "#555" }}>
+                    Orientation: Landscape (16:9 / A4 Wide)
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: "8pt", marginTop: 6, padding: "4px 0" }}>
+                  <span><strong>Section:</strong> {selectedSectionObj?.display_name || sectionId}</span>
+                  <span><strong>Subject:</strong> {selectedSubjectObj ? `${selectedSubjectObj.name} (${selectedSubjectObj.code})` : subjectId}</span>
+                  <span><strong>Month:</strong> {MONTHS[Number(month) - 1]} {year}</span>
+                  <span><strong>Students:</strong> {rows.length}</span>
+                  <span><strong>Generated:</strong> {new Date().toLocaleDateString()}</span>
+                </div>
+              </div>
+
+              <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: "1rem" }}>Monthly Report Data ({rows.length} Students)</h3>
-                <button className="btn secondary" onClick={downloadFinalReport} disabled={downloading}>
-                  📥 Download CSV
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button className="btn secondary" onClick={downloadFinalReport} disabled={downloading}>
+                    📥 Download CSV
+                  </button>
+                  <button
+                    className="btn primary"
+                    onClick={handlePrintMonthly}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    title="Export / Download as Landscape PDF"
+                  >
+                    <span>📄 Download PDF (Landscape)</span>
+                  </button>
+                </div>
               </div>
 
               <table className="data-table">

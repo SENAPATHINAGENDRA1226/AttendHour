@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { api } from "../../api/client";
 import Spinner from "../../components/Spinner";
 import ErrorBanner from "../../components/ErrorBanner";
-import { TodayAttendanceReport, TodayPendingItem, AdminStatsOut, LatePostingsReport } from "../../types";
+import { TodayAttendanceReport, TodayPendingItem, AdminStatsOut } from "../../types";
 
 interface AdminOverviewProps {
   onNavigateTab?: (tab: string) => void;
@@ -11,7 +11,6 @@ interface AdminOverviewProps {
 export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
   const [todayReport, setTodayReport] = useState<TodayAttendanceReport | null>(null);
   const [stats, setStats] = useState<AdminStatsOut | null>(null);
-  const [lateReport, setLateReport] = useState<LatePostingsReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -19,20 +18,18 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
   const [expandedSectionIds, setExpandedSectionIds] = useState<Set<number>>(new Set());
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
-  async function loadData(isManual = false) {
+  async function loadData(isManual = false) { 
     if (isManual) setRefreshing(true);
     else setLoading(true);
     setError("");
 
     try {
-      const [todayRes, statsRes, lateRes] = await Promise.all([
+      const [todayRes, statsRes] = await Promise.all([
         api.get<TodayAttendanceReport>("/admin/reports/today"),
         api.get<AdminStatsOut>("/admin/reports/stats"),
-        api.get<LatePostingsReport>("/admin/reports/late-postings").catch(() => null),
       ]);
       setTodayReport(todayRes.data);
       setStats(statsRes.data);
-      if (lateRes?.data) setLateReport(lateRes.data);
       setLastUpdated(new Date());
     } catch (err: any) {
       setError(err?.response?.data?.detail || err?.message || "Failed to load department today metrics.");
@@ -221,21 +218,6 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
             </div>
           </div>
 
-          {/* Late Today */}
-          <div style={{ backgroundColor: "var(--surface-container-lowest)", padding: 16, borderRadius: 12, border: "1px solid var(--border-subtle)" }}>
-            <div style={{ fontSize: "0.8rem", fontWeight: 600, color: todayReport && todayReport.late_count > 0 ? "#d97706" : "var(--ink-muted)", display: "flex", alignItems: "center", gap: 6 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 18, color: todayReport && todayReport.late_count > 0 ? "#d97706" : "var(--ink-muted)" }}>
-                schedule
-              </span>
-              Late Today
-            </div>
-            <div style={{ fontSize: "2rem", fontWeight: 800, margin: "6px 0 2px", fontFamily: "var(--font-display)", color: todayReport && todayReport.late_count > 0 ? "#d97706" : "var(--ink)" }}>
-              {todayReport ? todayReport.late_count : "-"}
-            </div>
-            <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-              {todayReport && todayReport.late_count > 0 ? "Past grace window" : "All posted on time"}
-            </div>
-          </div>
 
           {/* Attendance % */}
           <div style={{ backgroundColor: "var(--surface-container-lowest)", padding: 16, borderRadius: 12, border: "1px solid var(--border-subtle)" }}>
@@ -465,114 +447,6 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
                 })}
               </tbody>
             </table>
-          </div>
-        )}
-      </div>
-
-      {/* LATE ATTENDANCE MONITORING PANEL */}
-      <div className="card" style={{ marginBottom: 32 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: "1.1rem", color: "var(--on-surface)", display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="material-symbols-outlined" style={{ color: "#d97706" }}>schedule</span>
-              Late Attendance Monitoring (Past 30 Days)
-            </h2>
-            <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-              {lateReport ? `${lateReport.total_late_postings} total late sessions identified beyond grace window` : "Loading late posting statistics..."}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => onNavigateTab && onNavigateTab("audit_logs")}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.82rem", padding: "6px 12px" }}
-          >
-            <span>View in Audit Logs</span>
-            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_forward</span>
-          </button>
-        </div>
-
-        {lateReport && lateReport.top_faculty.length > 0 ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-            {lateReport.top_faculty.map((f, idx) => (
-              <div
-                key={f.faculty_id}
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: 10,
-                  backgroundColor: "var(--surface)",
-                  border: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                    <span
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: "50%",
-                        backgroundColor: idx === 0 ? "#fef3c7" : "var(--surface-container-high)",
-                        color: idx === 0 ? "#b45309" : "var(--ink-muted)",
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      {idx + 1}
-                    </span>
-                    <strong style={{ fontSize: "0.92rem", color: "var(--ink)" }}>{f.faculty_name}</strong>
-                  </div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
-                    {f.department ? `${f.department} · ` : ""}avg delay ~{Math.round(f.avg_late_minutes)}m
-                  </div>
-                </div>
-
-                <div style={{ textAlign: "right" }}>
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "3px 9px",
-                      borderRadius: 9999,
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      backgroundColor: "#fef3c7",
-                      color: "#b45309",
-                      border: "1px solid #fde68a",
-                    }}
-                  >
-                    {f.late_count} {f.late_count === 1 ? "time" : "times"}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            style={{
-              padding: "24px 16px",
-              textAlign: "center",
-              backgroundColor: "var(--surface)",
-              borderRadius: 8,
-              border: "1px dashed var(--border)",
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 32, color: "var(--present)", marginBottom: 4 }}>
-              verified
-            </span>
-            <div style={{ fontWeight: 600, color: "var(--ink)", fontSize: "0.92rem" }}>
-              Zero late submissions in the last 30 days
-            </div>
-            <div style={{ fontSize: "0.8rem", color: "var(--ink-muted)", marginTop: 2 }}>
-              All faculty members have submitted class attendance within the allowed grace window.
-            </div>
           </div>
         )}
       </div>
