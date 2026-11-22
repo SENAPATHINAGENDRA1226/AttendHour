@@ -30,7 +30,29 @@ export default function AdminReports() {
 
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingFaculty, setDownloadingFaculty] = useState(false);
   const [error, setError] = useState("");
+
+  async function downloadFacultyList() {
+    setDownloadingFaculty(true);
+    try {
+      const res = await api.get("/admin/faculty/download", { responseType: "blob" });
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      link.setAttribute("download", `faculty_list_${todayStr}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || err?.message || "Failed to download faculty list.");
+    } finally {
+      setDownloadingFaculty(false);
+    }
+  }
 
 
   async function loadSections() {
@@ -150,8 +172,19 @@ export default function AdminReports() {
           </p>
         </div>
 
-        {/* Tab Toggle */}
-        <div style={{ display: "inline-flex", background: "#e2e8f0", padding: 3, borderRadius: 6 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={downloadFacultyList}
+            disabled={downloadingFaculty}
+            style={{ fontSize: "0.8125rem", display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 14px" }}
+          >
+            {downloadingFaculty ? <Spinner inline label="Downloading…" /> : "📥 Download Faculty List"}
+          </button>
+
+          {/* Tab Toggle */}
+          <div style={{ display: "inline-flex", background: "#e2e8f0", padding: 3, borderRadius: 6 }}>
           <button
             type="button"
             className="btn"
@@ -182,6 +215,7 @@ export default function AdminReports() {
           >
             📅 Monthly Day-Wise Register
           </button>
+        </div>
         </div>
       </div>
 

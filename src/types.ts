@@ -23,6 +23,8 @@ export interface Section {
   name: string;
   display_name: string;
   academic_year: string;
+  semester_start_date?: string | null;
+  semester_end_date?: string | null;
   student_count?: number;
 }
 

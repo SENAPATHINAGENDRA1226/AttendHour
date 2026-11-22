@@ -18,6 +18,7 @@ export default function FacultyManage() {
 
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
+  const [downloadBusy, setDownloadBusy] = useState(false);
 
   const [editItem, setEditItem] = useState<Faculty | null>(null);
   const [editForm, setEditForm] = useState({ full_name: "", email: "" });
@@ -79,6 +80,27 @@ export default function FacultyManage() {
       setAllocError(err?.response?.data?.detail || err?.message || "Failed to load allocations.");
     } finally {
       setAllocLoading(false);
+    }
+  }
+
+  async function downloadFacultyList() {
+    setDownloadBusy(true);
+    try {
+      const res = await api.get("/admin/faculty/download", { responseType: "blob" });
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      link.setAttribute("download", `faculty_list_${todayStr}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setActionError(err?.response?.data?.detail || err?.message || "Failed to download faculty list.");
+    } finally {
+      setDownloadBusy(false);
     }
   }
 
@@ -355,7 +377,19 @@ export default function FacultyManage() {
       </div>
 
       <div className="card">
-        <h3>Faculty List</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Faculty List ({faculty.length})</h3>
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={downloadFacultyList}
+            disabled={downloadBusy || loading || faculty.length === 0}
+            style={{ fontSize: "0.82rem", display: "inline-flex", alignItems: "center", gap: 6 }}
+            aria-label="Download faculty list as CSV"
+          >
+            {downloadBusy ? <Spinner inline label="Downloading…" /> : "📥 Download Faculty List"}
+          </button>
+        </div>
         {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError("")} />}
         {loading ? (
           <Spinner label="Loading faculty members…" />

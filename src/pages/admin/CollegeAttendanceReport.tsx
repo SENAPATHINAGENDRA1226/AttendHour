@@ -48,6 +48,9 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     const d = new Date();
     return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
   });
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
+  const [downloadingSemReport, setDownloadingSemReport] = useState(false);
 
   // Dynamic Subject Columns based on backend data for current section
   const subjectColumns = useMemo(() => {
@@ -101,13 +104,19 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
   }, [isFacultyView]);
 
   // Load comprehensive report from backend
-  async function fetchReport(secId: string) {
+  async function fetchReport(secId: string, customStart?: string, customEnd?: string) {
     if (!secId) return;
     setLoadingReport(true);
     setReportError("");
     try {
       const endpoint = isFacultyView ? "/faculty/report/comprehensive" : "/admin/reports/comprehensive";
-      const res = await api.get(endpoint, { params: { section_id: secId } });
+      const params: any = { section_id: secId };
+      const sDate = customStart !== undefined ? customStart : startDate;
+      const eDate = customEnd !== undefined ? customEnd : endDate;
+      if (sDate) params.start_date = sDate;
+      if (eDate) params.end_date = eDate;
+
+      const res = await api.get(endpoint, { params });
       if (res.data) {
         setReportRows(res.data.rows || []);
         if (res.data.subject_names && Array.isArray(res.data.subject_names)) {
@@ -121,6 +130,8 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
         if (res.data.department) setDepartment(res.data.department);
         if (res.data.year_section) setSectionName(res.data.year_section);
         if (res.data.report_date) setReportDate(res.data.report_date);
+        if (res.data.start_date && !sDate) setStartDate(res.data.start_date);
+        if (res.data.end_date && !eDate) setEndDate(res.data.end_date);
         setSelectedSubjectFilter("ALL");
       }
     } catch (err: any) {
@@ -130,9 +141,44 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     }
   }
 
+  async function handleDownloadSemReport() {
+    if (!selectedSectionId) return;
+    setDownloadingSemReport(true);
+    setReportError("");
+    try {
+      const endpoint = isFacultyView
+        ? "/faculty/report/comprehensive/download"
+        : "/admin/reports/comprehensive/download";
+      const params: any = { section_id: selectedSectionId };
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+
+      const res = await api.get(endpoint, { params, responseType: "blob" });
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const secClean = sectionName.replace(/\s+/g, "_");
+      const filename = `Sem_Attendance_Report_${secClean}_${startDate || "start"}_to_${endDate || "now"}.csv`;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setReportError(err?.response?.data?.detail || err?.message || "Failed to download semester report.");
+    } finally {
+      setDownloadingSemReport(false);
+    }
+  }
+
   useEffect(() => {
     if (selectedSectionId) {
-      fetchReport(selectedSectionId);
+      const sec = sections.find((s) => String(s.id) === selectedSectionId);
+      const sStart = sec?.semester_start_date || "";
+      setStartDate(sStart);
+      setEndDate("");
+      fetchReport(selectedSectionId, sStart, "");
     }
   }, [selectedSectionId]);
 
@@ -235,7 +281,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
 
     const csvLines = [
       `"ATTENDANCE REPORT - ${collegeName}"`,
-      `"Academic Year: ${academicYear}","Semester: ${semester}","Department: ${department}","Section: ${sectionName}","Date: ${reportDate}"`,
+      `"Academic Year: ${academicYear}","Semester: ${semester}","Department: ${department}","Section: ${sectionName}","Date: ${reportDate}","Period: ${startDate || 'Start'} to ${endDate || 'Now'}"`,
       "",
       headerRow1.map((h) => `"${h}"`).join(","),
     ];
@@ -262,7 +308,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `Attendance_Report_${sectionName.replace(/\s+/g, "_")}_${academicYear}.csv`);
+    link.setAttribute("download", `Sem_Attendance_Report_${sectionName.replace(/\s+/g, "_")}_${startDate || "start"}_to_${endDate || "now"}.csv`);
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -398,6 +444,42 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
               <option value="CRITICAL">Critical (&lt; 65%)</option>
             </select>
           </div>
+
+          <div className="pdf-filter-group" style={{ minWidth: 130 }}>
+            <label>Semester Start</label>
+            <input
+              type="date"
+              className="pdf-filter-input"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              disabled={loadingReport}
+              title="Starting date of semester"
+            />
+          </div>
+
+          <div className="pdf-filter-group" style={{ minWidth: 130 }}>
+            <label>Report End Date</label>
+            <input
+              type="date"
+              className="pdf-filter-input"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              disabled={loadingReport}
+              title="Report cutoff date (e.g. yesterday)"
+            />
+          </div>
+
+          <div className="pdf-filter-group" style={{ alignSelf: "flex-end" }}>
+            <button
+              type="button"
+              className="pdf-btn"
+              onClick={() => fetchReport(selectedSectionId, startDate, endDate)}
+              disabled={loadingReport || !selectedSectionId}
+              style={{ padding: "6px 12px", fontSize: "0.82rem" }}
+            >
+              {loadingReport ? <Spinner inline label="Loading…" /> : "Update Dates"}
+            </button>
+          </div>
         </div>
 
         {/* Action Buttons & Status Legend */}
@@ -459,6 +541,15 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                 </button>
               </div>
 
+              <button
+                className="pdf-btn"
+                style={{ backgroundColor: "#0f766e", color: "#ffffff", fontWeight: 700 }}
+                onClick={handleDownloadSemReport}
+                disabled={downloadingSemReport || reportRows.length === 0}
+                title="Download full semester attendance report as CSV from start date to end date"
+              >
+                {downloadingSemReport ? <Spinner inline label="Downloading…" /> : "📥 Download Sem Report"}
+              </button>
               <button
                 className="pdf-btn"
                 onClick={handleExportExcel}
@@ -523,6 +614,10 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
               <div className="pdf-meta-item">
                 <span className="label">Date:</span>
                 <span className="value">{reportDate}</span>
+              </div>
+              <div className="pdf-meta-item">
+                <span className="label">Period:</span>
+                <span className="value">{startDate || "Start"} to {endDate || "Present"}</span>
               </div>
             </div>
           </div>

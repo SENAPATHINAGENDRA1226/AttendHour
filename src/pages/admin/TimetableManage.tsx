@@ -41,6 +41,51 @@ export default function TimetableManage() {
   const [uploadResult, setUploadResult] = useState<{ inserted: number; updated: number; errors: string[] } | null>(null);
   const [uploadError, setUploadError] = useState("");
 
+  // Semester Period Modal State
+  const [showSemesterModal, setShowSemesterModal] = useState(false);
+  const [semesterStartDate, setSemesterStartDate] = useState("");
+  const [semesterEndDate, setSemesterEndDate] = useState("");
+  const [semesterApplyTo, setSemesterApplyTo] = useState<"section" | "year" | "all">("section");
+  const [semesterSaving, setSemesterSaving] = useState(false);
+  const [semesterError, setSemesterError] = useState("");
+  const [semesterSuccess, setSemesterSuccess] = useState("");
+
+  function handleOpenSemesterModal() {
+    if (currentSection) {
+      setSemesterStartDate(currentSection.semester_start_date || new Date().toISOString().slice(0, 10));
+      setSemesterEndDate(currentSection.semester_end_date || "");
+      setSemesterApplyTo("section");
+      setSemesterError("");
+      setSemesterSuccess("");
+    }
+    setShowSemesterModal(true);
+  }
+
+  async function handleSaveSemesterPeriod(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentSection || !semesterStartDate) return;
+    setSemesterSaving(true);
+    setSemesterError("");
+    setSemesterSuccess("");
+    try {
+      await api.post(`/admin/sections/${currentSection.id}/semester-period`, {
+        semester_start_date: semesterStartDate,
+        semester_end_date: semesterEndDate || null,
+        apply_to: semesterApplyTo,
+      });
+      setSemesterSuccess("Semester dates allocated successfully!");
+      await loadData();
+      setTimeout(() => {
+        setShowSemesterModal(false);
+        setSemesterSuccess("");
+      }, 1000);
+    } catch (err: any) {
+      setSemesterError(err?.response?.data?.detail || err?.message || "Failed to update semester period.");
+    } finally {
+      setSemesterSaving(false);
+    }
+  }
+
   async function loadData() {
     setLoading(true);
     setLoadError("");
@@ -446,10 +491,63 @@ export default function TimetableManage() {
       {currentSection && (
         <div className="timetable-grid-card">
           {/* Header Bar above Grid */}
-          <div className="timetable-header-bar">
-            <div className="timetable-header-title">
+          <div className="timetable-header-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div className="timetable-header-title" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <span>WEEKLY TIMETABLE — {currentSection.display_name.toUpperCase()}</span>
+              {currentSection.semester_start_date ? (
+                <span
+                  style={{
+                    fontSize: "0.78rem",
+                    padding: "3px 10px",
+                    borderRadius: 12,
+                    backgroundColor: "#e0f2fe",
+                    color: "#0369a1",
+                    fontWeight: 600,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: "15px" }}>calendar_today</span>
+                  Semester: {currentSection.semester_start_date} {currentSection.semester_end_date ? `to ${currentSection.semester_end_date}` : "(Ongoing)"}
+                </span>
+              ) : (
+                <span
+                  style={{
+                    fontSize: "0.78rem",
+                    padding: "3px 10px",
+                    borderRadius: 12,
+                    backgroundColor: "#fef3c7",
+                    color: "#92400e",
+                    fontWeight: 600,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: "15px" }}>warning</span>
+                  Semester Dates Not Set
+                </span>
+              )}
             </div>
+
+            <button
+              className="btn"
+              type="button"
+              onClick={handleOpenSemesterModal}
+              style={{
+                fontSize: "0.82rem",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 14px",
+                backgroundColor: "var(--primary)",
+                color: "#ffffff",
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>event_upcoming</span>
+              Allocate Semester Dates
+            </button>
           </div>
 
           {/* Grid Table */}
@@ -714,6 +812,172 @@ export default function TimetableManage() {
                 </button>
                 <button className="btn" type="submit" disabled={savingBusy}>
                   {savingBusy ? <Spinner inline label="Saving…" /> : "Save Slot"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Semester Allocation Modal */}
+      {showSemesterModal && currentSection && (
+        <div className="modal-backdrop" onClick={() => !semesterSaving && setShowSemesterModal(false)}>
+          <div
+            className="modal-card"
+            style={{ maxWidth: 480 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.2rem", display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="material-symbols-outlined" style={{ color: "var(--primary)" }}>date_range</span>
+                  Allocate Semester Period
+                </h3>
+                <p className="hint-text" style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "var(--ink-soft)" }}>
+                  {currentSection.display_name} ({currentSection.academic_year})
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => !semesterSaving && setShowSemesterModal(false)}
+                style={{ border: "none", background: "transparent", fontSize: "1.2rem", cursor: "pointer", padding: "0 6px" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {semesterError && <ErrorBanner message={semesterError} onDismiss={() => setSemesterError("")} />}
+            {semesterSuccess && (
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 6,
+                  backgroundColor: "#dcfce7",
+                  color: "#15803d",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                  marginBottom: 14,
+                }}
+              >
+                ✓ {semesterSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveSemesterPeriod}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: 4 }}>
+                  Semester Starting Date *
+                </label>
+                <input
+                  type="date"
+                  value={semesterStartDate}
+                  onChange={(e) => setSemesterStartDate(e.target.value)}
+                  required
+                  disabled={semesterSaving}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border)" }}
+                />
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    style={{ fontSize: "0.72rem", padding: "2px 8px" }}
+                    onClick={() => {
+                      const today = new Date().toISOString().slice(0, 10);
+                      setSemesterStartDate(today);
+                    }}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    style={{ fontSize: "0.72rem", padding: "2px 8px" }}
+                    onClick={() => {
+                      const tomorrow = new Date();
+                      tomorrow.setDate(tomorrow.getDate() + 1);
+                      setSemesterStartDate(tomorrow.toISOString().slice(0, 10));
+                    }}
+                  >
+                    Tomorrow
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: 4 }}>
+                  Semester Ending Date (optional)
+                </label>
+                <input
+                  type="date"
+                  value={semesterEndDate}
+                  onChange={(e) => setSemesterEndDate(e.target.value)}
+                  disabled={semesterSaving}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border)" }}
+                />
+                <span className="hint-text" style={{ fontSize: "0.75rem", color: "var(--ink-soft)" }}>
+                  Leave empty if semester end date is not yet fixed.
+                </span>
+              </div>
+
+              <div style={{ marginBottom: 18, background: "#f8fafc", padding: "10px 12px", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, marginBottom: 6 }}>
+                  Apply Dates To:
+                </label>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: "0.82rem" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                    <input
+                      type="radio"
+                      name="apply_to"
+                      value="section"
+                      checked={semesterApplyTo === "section"}
+                      onChange={() => setSemesterApplyTo("section")}
+                    />
+                    Only this section ({currentSection.display_name})
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                    <input
+                      type="radio"
+                      name="apply_to"
+                      value="year"
+                      checked={semesterApplyTo === "year"}
+                      onChange={() => setSemesterApplyTo("year")}
+                    />
+                    All {currentSection.year} Year sections
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                    <input
+                      type="radio"
+                      name="apply_to"
+                      value="all"
+                      checked={semesterApplyTo === "all"}
+                      onChange={() => setSemesterApplyTo("all")}
+                    />
+                    All department sections
+                  </label>
+                </div>
+              </div>
+
+              <div style={{ fontSize: "0.8rem", color: "var(--ink-soft)", marginBottom: 18, lineHeight: 1.4 }}>
+                ℹ️ Attendance posting will be permitted from the starting date onwards. Monthly and semester reports will calculate from this starting date.
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => setShowSemesterModal(false)}
+                  disabled={semesterSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={semesterSaving || !semesterStartDate}
+                  style={{ backgroundColor: "var(--primary)", color: "#ffffff" }}
+                >
+                  {semesterSaving ? <Spinner inline label="Saving…" /> : "Save Semester Period"}
                 </button>
               </div>
             </form>
