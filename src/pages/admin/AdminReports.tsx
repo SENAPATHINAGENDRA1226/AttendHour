@@ -185,37 +185,38 @@ export default function AdminReports() {
 
           {/* Tab Toggle */}
           <div style={{ display: "inline-flex", background: "#e2e8f0", padding: 3, borderRadius: 6 }}>
-          <button
-            type="button"
-            className="btn"
-            style={{
-              padding: "6px 14px",
-              fontSize: "0.8125rem",
-              background: reportType === "college_pdf" ? "#0f172a" : "transparent",
-              color: reportType === "college_pdf" ? "#ffffff" : "#475569",
-              border: "none",
-              boxShadow: reportType === "college_pdf" ? "0 2px 4px rgba(0,0,0,0.1)" : "none",
-            }}
-            onClick={() => setReportType("college_pdf")}
-          >
-            📋 Official College Attendance Sheet (PDF Style)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            style={{
-              padding: "6px 14px",
-              fontSize: "0.8125rem",
-              background: reportType === "monthly_register" ? "#0f172a" : "transparent",
-              color: reportType === "monthly_register" ? "#ffffff" : "#475569",
-              border: "none",
-              boxShadow: reportType === "monthly_register" ? "0 2px 4px rgba(0,0,0,0.1)" : "none",
-            }}
-            onClick={() => setReportType("monthly_register")}
-          >
-            📅 Monthly Day-Wise Register
-          </button>
-        </div>
+
+            <button
+              type="button"
+              className="btn"
+              style={{
+                padding: "6px 14px",
+                fontSize: "0.8125rem",
+                background: reportType === "college_pdf" ? "#0f172a" : "transparent",
+                color: reportType === "college_pdf" ? "#ffffff" : "#475569",
+                border: "none",
+                boxShadow: reportType === "college_pdf" ? "0 2px 4px rgba(0,0,0,0.1)" : "none",
+              }}
+              onClick={() => setReportType("college_pdf")}
+            >
+              📋 Official College Attendance Sheet (PDF Style)
+            </button>
+            <button
+              type="button"
+              className="btn"
+              style={{
+                padding: "6px 14px",
+                fontSize: "0.8125rem",
+                background: reportType === "monthly_register" ? "#0f172a" : "transparent",
+                color: reportType === "monthly_register" ? "#ffffff" : "#475569",
+                border: "none",
+                boxShadow: reportType === "monthly_register" ? "0 2px 4px rgba(0,0,0,0.1)" : "none",
+              }}
+              onClick={() => setReportType("monthly_register")}
+            >
+              📅 Monthly Day-Wise Register
+            </button>
+          </div>
         </div>
       </div>
 
