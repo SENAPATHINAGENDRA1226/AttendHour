@@ -35,7 +35,67 @@ export default function FacultyRecords() {
 
   const [report, setReport] = useState<MonthlyReportRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [downloadingMonthly, setDownloadingMonthly] = useState(false);
+  const [downloadingSem, setDownloadingSem] = useState(false);
   const [error, setError] = useState("");
+
+  async function downloadMonthlyReport() {
+    if (!selectedSection) return;
+    setDownloadingMonthly(true);
+    setError("");
+    try {
+      const [yearStr, monthStr] = month.split("-");
+      const params: any = {
+        section_id: selectedSection,
+        year: Number(yearStr),
+        month: Number(monthStr),
+      };
+      if (selectedSubject) params.subject_id = selectedSubject;
+      const res = await api.get("/faculty/report/monthly/download", { params, responseType: "blob" });
+      const blob = new Blob([res.data], { type: "text/csv" });
+      const secObj = sections.find((s) => s.id === selectedSection);
+      const filename = `attendance_${secObj?.display_name || "sec"}_${yearStr}-${monthStr}.csv`;
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || err?.message || "Failed to download monthly report.");
+    } finally {
+      setDownloadingMonthly(false);
+    }
+  }
+
+  async function downloadSemReport() {
+    if (!selectedSection) return;
+    setDownloadingSem(true);
+    setError("");
+    try {
+      const res = await api.get("/faculty/report/comprehensive/download", {
+        params: { section_id: selectedSection },
+        responseType: "blob",
+      });
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+      const secObj = sections.find((s) => s.id === selectedSection);
+      const filename = `Sem_Attendance_Report_${secObj?.display_name || "sec"}.csv`;
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || err?.message || "Failed to download semester report.");
+    } finally {
+      setDownloadingSem(false);
+    }
+  }
 
   useEffect(() => {
     async function loadSections() {
@@ -129,15 +189,37 @@ export default function FacultyRecords() {
             Monthly student attendance register and performance overview.
           </p>
         </div>
-        <button
-          className="btn secondary"
-          onClick={fetchReport}
-          disabled={loading || !selectedSection}
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", fontSize: "0.85rem" }}
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>sync</span>
-          Refresh
-        </button>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={downloadMonthlyReport}
+            disabled={downloadingMonthly || !selectedSection || report.length === 0}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", fontSize: "0.85rem", fontWeight: 600 }}
+            title="Download this month's register as CSV"
+          >
+            {downloadingMonthly ? <Spinner inline label="Downloading…" /> : "📥 Download Monthly CSV"}
+          </button>
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={downloadSemReport}
+            disabled={downloadingSem || !selectedSection}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", fontSize: "0.85rem", fontWeight: 600, backgroundColor: "#f0fdfa", color: "#0f766e", borderColor: "#99f6e4" }}
+            title="Download full semester cumulative report as CSV"
+          >
+            {downloadingSem ? <Spinner inline label="Downloading…" /> : "📥 Download Sem Report"}
+          </button>
+          <button
+            className="btn secondary"
+            onClick={fetchReport}
+            disabled={loading || !selectedSection}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", fontSize: "0.85rem" }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>sync</span>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Summary Metrics */}

@@ -30,8 +30,36 @@ export default function AdminReports() {
 
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingSem, setDownloadingSem] = useState(false);
   const [downloadingFaculty, setDownloadingFaculty] = useState(false);
   const [error, setError] = useState("");
+
+  async function downloadSemReport() {
+    if (!sectionId) return;
+    setDownloadingSem(true);
+    setError("");
+    try {
+      const response = await api.get("/admin/reports/comprehensive/download", {
+        params: { section_id: sectionId },
+        responseType: "blob",
+      });
+      const blob = new Blob([response.data], { type: "text/csv;charset=utf-8;" });
+      const secName = selectedSectionObj ? selectedSectionObj.display_name.replace(/\s+/g, "_") : `sec_${sectionId}`;
+      const filename = `Sem_Attendance_Report_${secName}.csv`;
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || err?.message || "Failed to download semester report.");
+    } finally {
+      setDownloadingSem(false);
+    }
+  }
 
   async function downloadFacultyList() {
     setDownloadingFaculty(true);
@@ -275,7 +303,18 @@ export default function AdminReports() {
                   disabled={downloading || !sectionId || !subjectId}
                   style={{ display: "flex", alignItems: "center", gap: 6 }}
                 >
-                  {downloading ? <Spinner inline label="Downloading…" /> : "📥 Download Final Report (CSV)"}
+                  {downloading ? <Spinner inline label="Downloading…" /> : "📥 Download Monthly (CSV)"}
+                </button>
+
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={downloadSemReport}
+                  disabled={downloadingSem || !sectionId}
+                  style={{ display: "flex", alignItems: "center", gap: 6, backgroundColor: "#f0fdfa", color: "#0f766e", borderColor: "#99f6e4", fontWeight: 600 }}
+                  title="Download complete cumulative semester report up to today/cutoff date"
+                >
+                  {downloadingSem ? <Spinner inline label="Downloading…" /> : "📥 Download Sem Report (CSV)"}
                 </button>
               </div>
             </form>

@@ -708,6 +708,7 @@ export default function ClassesManage() {
               <tr>
                 <th scope="col">Section</th>
                 <th scope="col">Academic Year</th>
+                <th scope="col">Semester Dates</th>
                 <th scope="col">Year</th>
                 <th scope="col">Actions</th>
               </tr>
@@ -715,7 +716,7 @@ export default function ClassesManage() {
             <tbody>
               {sections.length === 0 ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: "center", color: "var(--ink-soft)" }}>
+                  <td colSpan={5} style={{ textAlign: "center", color: "var(--ink-soft)" }}>
                     No sections created yet.
                   </td>
                 </tr>
@@ -731,6 +732,15 @@ export default function ClassesManage() {
                           <span className="status-badge pending" style={{ color: "var(--ink)" }}>
                             {s.academic_year}
                           </span>
+                        </td>
+                        <td>
+                          {s.semester_start_date ? (
+                            <span style={{ fontSize: "0.78rem", backgroundColor: "#e0f2fe", color: "#0369a1", padding: "2px 8px", borderRadius: 8, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              📅 {s.semester_start_date} {s.semester_end_date ? `to ${s.semester_end_date}` : "(Ongoing)"}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>Not set</span>
+                          )}
                         </td>
                         <td>
                           {yearOpt ? (

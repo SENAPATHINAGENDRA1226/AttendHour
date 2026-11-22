@@ -51,24 +51,30 @@ export default function TimetableManage() {
   const [semesterSuccess, setSemesterSuccess] = useState("");
 
   function handleOpenSemesterModal() {
-    if (currentSection) {
-      setSemesterStartDate(currentSection.semester_start_date || new Date().toISOString().slice(0, 10));
-      setSemesterEndDate(currentSection.semester_end_date || "");
-      setSemesterApplyTo("section");
-      setSemesterError("");
-      setSemesterSuccess("");
+    const target = currentSection || sections[0];
+    if (target) {
+      setSemesterStartDate(target.semester_start_date || new Date().toISOString().slice(0, 10));
+      setSemesterEndDate(target.semester_end_date || "");
+      setSemesterApplyTo(currentSection ? "section" : "all");
+    } else {
+      setSemesterStartDate(new Date().toISOString().slice(0, 10));
+      setSemesterEndDate("");
+      setSemesterApplyTo("all");
     }
+    setSemesterError("");
+    setSemesterSuccess("");
     setShowSemesterModal(true);
   }
 
   async function handleSaveSemesterPeriod(e: React.FormEvent) {
     e.preventDefault();
-    if (!currentSection || !semesterStartDate) return;
+    const targetSection = currentSection || sections[0];
+    if (!targetSection || !semesterStartDate) return;
     setSemesterSaving(true);
     setSemesterError("");
     setSemesterSuccess("");
     try {
-      await api.post(`/admin/sections/${currentSection.id}/semester-period`, {
+      await api.post(`/admin/sections/${targetSection.id}/semester-period`, {
         semester_start_date: semesterStartDate,
         semester_end_date: semesterEndDate || null,
         apply_to: semesterApplyTo,
@@ -286,7 +292,27 @@ export default function TimetableManage() {
           </h2>
           <p className="page-subheading" style={{ margin: "4px 0 0" }}>Allocation set here drives every faculty's daily scheduled classes.</p>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            className="btn"
+            type="button"
+            onClick={handleOpenSemesterModal}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: "0.82rem",
+              backgroundColor: "var(--primary)",
+              color: "#ffffff",
+              padding: "7px 14px",
+              fontWeight: 600,
+            }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+              event_upcoming
+            </span>
+            📅 Allocate Semester Dates
+          </button>
           <button
             className="btn secondary"
             onClick={() => setShowBulkUpload(!showBulkUpload)}
@@ -479,8 +505,17 @@ export default function TimetableManage() {
                     </span>
                   )}
                 </div>
-                <div className="sec-sub">
-                  {hasLab ? "Theory + Lab" : "Theory"} · Academic Yr {sec.academic_year}
+                <div className="sec-sub" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
+                  <span>{hasLab ? "Theory + Lab" : "Theory"} · Yr {sec.academic_year}</span>
+                  {sec.semester_start_date ? (
+                    <span style={{ fontSize: "0.68rem", color: "#0369a1", backgroundColor: "#e0f2fe", padding: "1px 6px", borderRadius: 6, fontWeight: 600 }}>
+                      Sem: {sec.semester_start_date}
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: "0.68rem", color: "#92400e", backgroundColor: "#fef3c7", padding: "1px 6px", borderRadius: 6, fontWeight: 500 }}>
+                      No Sem Set
+                    </span>
+                  )}
                 </div>
               </div>
             );

@@ -279,6 +279,29 @@ export default function FacultyManage() {
 
   return (
     <div onKeyDown={handleKeyDown}>
+      {/* Top Page Header with Faculty List Download */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h1 className="page-heading" style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="material-symbols-outlined" style={{ fontSize: "28px", color: "var(--primary)" }}>groups</span>
+            Faculty Management
+          </h1>
+          <p className="page-subheading" style={{ margin: "4px 0 0" }}>
+            Manage faculty accounts, course allocations, and administrative records.
+          </p>
+        </div>
+        <button
+          className="btn secondary"
+          type="button"
+          onClick={downloadFacultyList}
+          disabled={downloadBusy}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", fontSize: "0.85rem", fontWeight: 600 }}
+          aria-label="Download faculty list as CSV"
+        >
+          {downloadBusy ? <Spinner inline label="Downloading…" /> : "📥 Download Faculty List"}
+        </button>
+      </div>
+
       {/* Accessible Edit Faculty Modal Card */}
       {editItem && (
         <div

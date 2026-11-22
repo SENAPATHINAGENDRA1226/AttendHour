@@ -545,7 +545,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
                 className="pdf-btn"
                 style={{ backgroundColor: "#0f766e", color: "#ffffff", fontWeight: 700 }}
                 onClick={handleDownloadSemReport}
-                disabled={downloadingSemReport || reportRows.length === 0}
+                disabled={downloadingSemReport || !selectedSectionId}
                 title="Download full semester attendance report as CSV from start date to end date"
               >
                 {downloadingSemReport ? <Spinner inline label="Downloading…" /> : "📥 Download Sem Report"}
