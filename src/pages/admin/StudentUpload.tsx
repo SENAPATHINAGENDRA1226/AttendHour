@@ -157,18 +157,22 @@ export default function StudentUpload() {
     });
   }, [students, searchQuery, statusFilter]);
 
+  const filteredSections = useMemo(() => {
+    if (selectedYearFilter === "all") return sections;
+    return sections.filter((s) => String(s.year) === selectedYearFilter);
+  }, [sections, selectedYearFilter]);
+
   if (loadingSections) {
-    return <Spinner label="Loading sections & student summary…" />;
+    return (
+      <div style={{ padding: "40px 0", textAlign: "center" }}>
+        <Spinner label="Loading sections & student summary…" />
+      </div>
+    );
   }
 
   if (sectionsError) {
     return <ErrorBanner message={sectionsError} onRetry={fetchSections} />;
   }
-
-  const filteredSections = useMemo(() => {
-    if (selectedYearFilter === "all") return sections;
-    return sections.filter((s) => String(s.year) === selectedYearFilter);
-  }, [sections, selectedYearFilter]);
 
   return (
     <div>
