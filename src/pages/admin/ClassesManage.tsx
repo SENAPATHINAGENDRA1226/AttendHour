@@ -34,13 +34,13 @@ export default function ClassesManage() {
 
   // Section State (with Academic Year)
   const [sectionForm, setSectionForm] = useState({
-    department_id: "", year: "2", name: "", display_name: "", academic_year: "2025-26",
+    department_id: "", year: "2", name: "", display_name: "", academic_year: "2026-27",
   });
   const [sectionBusy, setSectionBusy] = useState(false);
   const [sectionError, setSectionError] = useState("");
   const [editSectionItem, setEditSectionItem] = useState<Section | null>(null);
   const [editSectionForm, setEditSectionForm] = useState({
-    department_id: "", year: "2", name: "", display_name: "", academic_year: "2025-26",
+    department_id: "", year: "2", name: "", display_name: "", academic_year: "2026-27",
   });
 
   // Form Collapsible Visibility State
@@ -375,7 +375,7 @@ export default function ClassesManage() {
                 id="edit-sec-academic-year"
                 value={editSectionForm.academic_year}
                 onChange={(e) => setEditSectionForm({ ...editSectionForm, academic_year: e.target.value })}
-                placeholder="e.g. 2025-26"
+                placeholder="e.g. 2026-27"
                 required
                 disabled={sectionBusy}
                 aria-label="Academic Year"
@@ -628,7 +628,7 @@ export default function ClassesManage() {
                 id="create-sec-acad"
                 value={sectionForm.academic_year}
                 onChange={(e) => setSectionForm({ ...sectionForm, academic_year: e.target.value })}
-                placeholder="2025-26"
+                placeholder="2026-27"
                 required
                 disabled={sectionBusy}
               />

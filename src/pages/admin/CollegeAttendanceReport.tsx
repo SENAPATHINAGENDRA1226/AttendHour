@@ -4,17 +4,8 @@ import { Section, ComprehensiveAttendanceRow, SubjectAttendanceStat } from "../.
 import Spinner from "../../components/Spinner";
 import ErrorBanner from "../../components/ErrorBanner";
 
-// Standard Subject Order as specified in the College Attendance Report PDF
-export const SUBJECT_COLUMNS = [
-  { key: "MFAI", label: "MFAI" },
-  { key: "JAVA", label: "JAVA" },
-  { key: "FAI&ML", label: "FAI&ML" },
-  { key: "CN", label: "CN" },
-  { key: "UHV", label: "UHV" },
-  { key: "JAVA Lab", label: "JAVA Lab" },
-  { key: "Python Lab", label: "Python Lab" },
-  { key: "PowerBI Lab", label: "PowerBI Lab" },
-] as const;
+// Dynamic Subject Columns are loaded from backend data for current section
+export const SUBJECT_COLUMNS: { key: string; label: string }[] = [];
 
 type SortField = "s_no" | "roll_no" | "name" | "total_max" | "total_obtained" | "percentage" | string;
 type SortOrder = "asc" | "desc";
@@ -40,7 +31,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
 
   // Metadata
   const [collegeName, setCollegeName] = useState("AVANTHI INSTITUTE OF ENGINEERING AND TECHNOLOGY");
-  const [academicYear, setAcademicYear] = useState("2024-2025");
+  const [academicYear, setAcademicYear] = useState("2026-27");
   const [semester, setSemester] = useState("II Year – I Semester");
   const [department, setDepartment] = useState("Department of Computer Science and Engineering (AI & ML)");
   const [sectionName, setSectionName] = useState("Section A");
@@ -363,9 +354,9 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value)}
             >
-              <option value="2024-2025">2024–2025</option>
-              <option value="2025-2026">2025–2026</option>
-              <option value="2023-2024">2023–2024</option>
+              <option value="2026-27">2026–27</option>
+              <option value="2025-26">2025–26</option>
+              <option value="2024-25">2024–25</option>
             </select>
           </div>
 
