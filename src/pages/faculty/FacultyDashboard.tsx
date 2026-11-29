@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import {
+  cacheFacultyProfile,
+  cacheTodayClasses,
+  getCachedFacultyProfile,
+  getCachedTodayClasses,
+  prefetchSectionRosters,
+} from "../../api/offlineCache";
 import { TodayClass, RecentSessionSummary } from "../../types";
 import Spinner from "../../components/Spinner";
 import ErrorBanner from "../../components/ErrorBanner";
@@ -55,12 +62,19 @@ export default function FacultyDashboard() {
 
   async function loadRecentSessions() {
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const cached = await getCachedFacultyProfile();
+        if (cached) setRecentSessions(cached.slice(0, 5));
+        return;
+      }
       const res = await api.get<{ recent_sessions: RecentSessionSummary[] }>("/faculty/profile");
       if (res.data?.recent_sessions) {
         setRecentSessions(res.data.recent_sessions.slice(0, 5));
+        cacheFacultyProfile(res.data.recent_sessions);
       }
     } catch {
-      // Non-blocking for recent sessions
+      const cached = await getCachedFacultyProfile();
+      if (cached) setRecentSessions(cached.slice(0, 5));
     }
   }
 
@@ -68,10 +82,27 @@ export default function FacultyDashboard() {
     setLoading(true);
     setError("");
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const cached = await getCachedTodayClasses(date);
+        if (cached) {
+          setClasses(cached);
+          return;
+        }
+        setError("You are offline and no cached schedule is available for this date.");
+        return;
+      }
+
       const res = await api.get<TodayClass[]>("/faculty/today", { params: { for_date: date } });
       setClasses(res.data);
+      cacheTodayClasses(date, res.data);
+      prefetchSectionRosters(res.data.map((c) => c.section_id));
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || "Failed to load class schedule for the selected date.");
+      const cached = await getCachedTodayClasses(date);
+      if (!err?.response && cached) {
+        setClasses(cached);
+      } else {
+        setError(err?.response?.data?.detail || err?.message || "Failed to load class schedule for the selected date.");
+      }
     } finally {
       setLoading(false);
     }

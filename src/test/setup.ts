@@ -29,21 +29,43 @@ Object.defineProperty(globalThis, "localStorage", {
 
 // Mock IndexedDB if needed in jsdom
 const indexedDBMock = {
-  open: () => ({
-    onupgradeneeded: null,
-    onsuccess: null,
-    onerror: null,
-    result: {
-      createObjectStore: () => ({}),
-      transaction: () => ({
-        objectStore: () => ({
-          put: () => ({ onsuccess: null, onerror: null }),
-          getAll: () => ({ onsuccess: null, onerror: null, result: [] }),
-          delete: () => ({ onsuccess: null, onerror: null }),
+  open: () => {
+    const req: any = {
+      onupgradeneeded: null,
+      onsuccess: null,
+      onerror: null,
+      result: {
+        objectStoreNames: { contains: () => true },
+        createObjectStore: () => ({}),
+        transaction: () => ({
+          objectStore: () => ({
+            put: () => {
+              const r: any = { onsuccess: null, onerror: null };
+              queueMicrotask(() => r.onsuccess?.());
+              return r;
+            },
+            get: () => {
+              const r: any = { onsuccess: null, onerror: null, result: undefined };
+              queueMicrotask(() => r.onsuccess?.());
+              return r;
+            },
+            getAll: () => {
+              const r: any = { onsuccess: null, onerror: null, result: [] };
+              queueMicrotask(() => r.onsuccess?.());
+              return r;
+            },
+            delete: () => {
+              const r: any = { onsuccess: null, onerror: null };
+              queueMicrotask(() => r.onsuccess?.());
+              return r;
+            },
+          }),
         }),
-      }),
-    },
-  }),
+      },
+    };
+    queueMicrotask(() => req.onsuccess?.());
+    return req;
+  },
 };
 
 if (typeof window !== "undefined" && !window.indexedDB) {

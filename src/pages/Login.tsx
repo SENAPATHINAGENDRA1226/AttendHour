@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import { saveOfflineCredentials, verifyOfflineLogin } from "../api/offlineAuth";
 import { useAuth } from "../context/AuthContext";
+import { AuthState } from "../types";
 import Spinner from "../components/Spinner";
 import ErrorBanner from "../components/ErrorBanner";
 
@@ -14,22 +16,58 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  function navigateByRole(role: string) {
+    if (role === "admin") {
+      navigate("/admin");
+    } else if (role === "shared_faculty") {
+      navigate("/faculty/select");
+    } else {
+      navigate("/faculty");
+    }
+  }
+
+  async function attemptOfflineLogin(): Promise<boolean> {
+    const result = await verifyOfflineLogin(username, password);
+    if (result.status === "ok") {
+      login(result.auth);
+      navigateByRole(result.auth.role);
+      return true;
+    }
+    if (result.status === "invalid_password") {
+      setError("Invalid username or password.");
+      return true;
+    }
+    setError("You are offline. Please connect to the internet once to sign in for the first time.");
+    return false;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const res = await api.post("/auth/login", { username, password });
-      login({ token: res.data.access_token, role: res.data.role, fullName: res.data.full_name, username });
-      if (res.data.role === "admin") {
-        navigate("/admin");
-      } else if (res.data.role === "shared_faculty") {
-        navigate("/faculty/select");
-      } else {
-        navigate("/faculty");
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await attemptOfflineLogin();
+        return;
       }
+
+      const res = await api.post("/auth/login", { username, password });
+      const authState: AuthState = {
+        token: res.data.access_token,
+        refreshToken: res.data.refresh_token,
+        role: res.data.role,
+        fullName: res.data.full_name,
+        username,
+      };
+      await saveOfflineCredentials(username, password, authState);
+      login(authState);
+      navigateByRole(res.data.role);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || "Login failed. Check your credentials.");
+      if (!err?.response) {
+        await attemptOfflineLogin();
+      } else {
+        setError(err?.response?.data?.detail || err?.message || "Login failed. Check your credentials.");
+      }
     } finally {
       setLoading(false);
     }

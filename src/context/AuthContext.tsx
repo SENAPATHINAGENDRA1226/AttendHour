@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { AuthState } from "../types";
+import { api } from "../api/client";
 
 interface OperatorInfo {
   id: number;
@@ -33,6 +34,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return id && name ? { id: Number(id), name } : null;
   });
 
+  useEffect(() => {
+    const handleTokenRefreshed = (e: Event) => {
+      const updated = (e as CustomEvent<AuthState>).detail;
+      if (updated) setAuth(updated);
+    };
+    window.addEventListener("auth-token-refreshed", handleTokenRefreshed);
+    return () => window.removeEventListener("auth-token-refreshed", handleTokenRefreshed);
+  }, []);
+
   function login(newAuth: AuthState) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(newAuth));
     setAuth(newAuth);
@@ -51,6 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    const currentRefreshToken = auth?.refreshToken;
+    if (currentRefreshToken && typeof navigator !== "undefined" && navigator.onLine) {
+      api.post("/auth/logout", { refresh_token: currentRefreshToken }).catch(() => {});
+    }
     localStorage.removeItem(STORAGE_KEY);
     clearOperator();
     setAuth(null);

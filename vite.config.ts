@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
         workbox: {
           skipWaiting: true,
           clientsClaim: true,
+          globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+          navigateFallback: "/index.html",
           runtimeCaching: [
             {
               urlPattern: ({ url }) => url.pathname.startsWith("/api"),

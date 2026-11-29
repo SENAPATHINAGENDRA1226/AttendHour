@@ -7,6 +7,12 @@ import Spinner from "../../components/Spinner";
 import ErrorBanner from "../../components/ErrorBanner";
 import { SidebarLayout } from "../../components/SidebarLayout";
 import { getOutboxItems, removeOutboxForSession, saveToOutbox, OutboxItem } from "../../api/outbox";
+import {
+  cacheRoster,
+  cacheScheduledPeriods,
+  getCachedRoster,
+  getCachedScheduledPeriods,
+} from "../../api/offlineCache";
 
 type RowState =
   | { mode: "same"; status: MarkStatus }
@@ -116,22 +122,34 @@ export default function MarkAttendance() {
     try {
       const targetPeriod = periods.length > 0 ? periods[0] : (initialPeriods.length > 0 ? initialPeriods[0] : 1);
 
-      // Execute all load tasks in parallel over the network for fast mobile response
+      const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+
+      // Execute all load tasks in parallel over the network for fast mobile response (with offline cache fallback)
       const [outboxItems, schedRes, rosterRes, existingSessionRes] = await Promise.all([
         getOutboxItems().catch(() => []),
-        sectionId && subjectId
+        !isOffline && sectionId && subjectId
           ? api.get<{ scheduled_periods: number[]; periods_posted: number[] }>(
               "/faculty/scheduled-periods",
               { params: { section_id: sectionId, subject_id: subjectId, date } }
             ).catch(() => null)
           : Promise.resolve(null),
-        api.get<Student[]>(`/faculty/sections/${sectionId}/students`),
-        targetPeriod
+        !isOffline
+          ? api.get<Student[]>(`/faculty/sections/${sectionId}/students`).catch(() => null)
+          : Promise.resolve(null),
+        !isOffline && targetPeriod
           ? api.get("/faculty/attendance/session", {
               params: { section_id: sectionId, date, period_number: targetPeriod },
             }).catch(() => null)
           : Promise.resolve(null),
       ]);
+
+      const pendingItem = outboxItems?.find(
+        (item) =>
+          item.status === "pending" &&
+          item.payload.section_id === sectionId &&
+          item.payload.date === date &&
+          item.payload.period_numbers.some((p) => periods.includes(p))
+      );
 
       if (outboxItems && outboxItems.length > 0) {
         const conflict = outboxItems.find(
@@ -144,10 +162,15 @@ export default function MarkAttendance() {
         if (conflict) setConflictItem(conflict);
       }
 
-      // Handle scheduled periods
-      if (schedRes?.data) {
-        const sched = schedRes.data.scheduled_periods || [];
-        const posted = schedRes.data.periods_posted || [];
+      // Handle scheduled periods (network or cached)
+      const resolvedSched = schedRes?.data || (sectionId && subjectId ? await getCachedScheduledPeriods(sectionId, subjectId, date) : null);
+      if (schedRes?.data && sectionId && subjectId) {
+        cacheScheduledPeriods(sectionId, subjectId, date, schedRes.data);
+      }
+
+      if (resolvedSched) {
+        const sched = resolvedSched.scheduled_periods || [];
+        const posted = resolvedSched.periods_posted || [];
         setPostedPeriods(posted);
 
         if (sched.length > 0) {
@@ -163,8 +186,22 @@ export default function MarkAttendance() {
         setAvailablePeriods(initialPeriods);
       }
 
-      // Handle roster & existing attendance session
-      const studentData = rosterRes.data || [];
+      // Handle roster (network or cached) & existing attendance session
+      let studentData: Student[] | null = rosterRes?.data ?? null;
+      if (studentData) {
+        cacheRoster(sectionId, studentData);
+      } else {
+        studentData = await getCachedRoster(sectionId);
+      }
+
+      if (!studentData) {
+        throw new Error(
+          isOffline
+            ? "You are offline and this class roster has not been cached yet. Open the app once with internet first."
+            : "Failed to load attendance roster."
+        );
+      }
+
       setStudents(studentData);
 
       const initial: Record<number, RowState> = {};
@@ -180,6 +217,13 @@ export default function MarkAttendance() {
           });
         }
         setSavedTime("Loaded from database");
+      } else if (pendingItem) {
+        setSessionStatus(pendingItem.payload.status);
+        setRemarks(pendingItem.payload.remarks || "");
+        (pendingItem.payload.marks || []).forEach((m) => {
+          initial[m.student_id] = { mode: "same", status: m.status };
+        });
+        setOfflineSaved(true);
       }
 
       setRows(initial);

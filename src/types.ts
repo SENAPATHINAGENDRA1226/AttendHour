@@ -6,6 +6,7 @@ export type SessionType = "lecture" | "lab";
 export interface AuthState {
   username?: string;
   token: string;
+  refreshToken?: string;
   role: Role;
   fullName: string;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { cacheFacultyOptions, getCachedFacultyOptions } from "../../api/offlineCache";
 import { Faculty } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import Spinner from "../../components/Spinner";
@@ -18,10 +19,25 @@ export default function FacultySelect() {
     async function loadFaculty() {
       try {
         setLoading(true);
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const cached = await getCachedFacultyOptions();
+          if (cached) {
+            setFacultyList(cached);
+            return;
+          }
+          setError("You are offline and the faculty list has not been cached yet.");
+          return;
+        }
         const res = await api.get<Faculty[]>("/faculty/options/faculty");
         setFacultyList(res.data);
+        cacheFacultyOptions(res.data);
       } catch (err: any) {
-        setError(err?.response?.data?.detail || err?.message || "Failed to load faculty list.");
+        const cached = await getCachedFacultyOptions();
+        if (!err?.response && cached) {
+          setFacultyList(cached);
+        } else {
+          setError(err?.response?.data?.detail || err?.message || "Failed to load faculty list.");
+        }
       } finally {
         setLoading(false);
       }

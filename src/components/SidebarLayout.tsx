@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getOutboxItems } from "../api/outbox";
 
 interface SidebarLayoutProps {
   children: React.ReactNode;
@@ -11,6 +12,44 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncedMessage, setSyncedMessage] = useState("");
+
+  useEffect(() => {
+    const refreshPending = async () => {
+      const items = await getOutboxItems().catch(() => []);
+      setPendingCount(items.filter((i) => i.status === "pending").length);
+    };
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    const handleOutboxSynced = (e: Event) => {
+      const detail = (e as CustomEvent<{ synced: number }>).detail;
+      if (detail?.synced > 0) {
+        setSyncedMessage(
+          detail.synced === 1
+            ? "All offline sessions synced successfully."
+            : `${detail.synced} offline sessions synced successfully.`
+        );
+        setTimeout(() => setSyncedMessage(""), 5000);
+      }
+      refreshPending();
+    };
+
+    refreshPending();
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("outbox-changed", refreshPending);
+    window.addEventListener("outbox-synced", handleOutboxSynced);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("outbox-changed", refreshPending);
+      window.removeEventListener("outbox-synced", handleOutboxSynced);
+    };
+  }, []);
 
   const isFaculty = auth?.role === "faculty";
   const isAdmin = auth?.role === "admin";
@@ -156,6 +195,48 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({ children }) => {
       </aside>
 
       <main className="main-content">
+        {(!isOnline || pendingCount > 0) && (
+          <div
+            role="status"
+            style={{
+              marginBottom: 12,
+              padding: "8px 14px",
+              borderRadius: 8,
+              background: !isOnline ? "#fef3c7" : "#e0f2fe",
+              color: !isOnline ? "#92400e" : "#075985",
+              border: `1px solid ${!isOnline ? "#f59e0b" : "#38bdf8"}`,
+              fontSize: "0.875rem",
+              fontWeight: 500,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <span>
+              {!isOnline
+                ? `Offline mode${pendingCount > 0 ? ` · ${pendingCount} attendance session${pendingCount === 1 ? "" : "s"} pending sync` : " · Working from cached data"}`
+                : `Syncing ${pendingCount} pending offline session${pendingCount === 1 ? "" : "s"}…`}
+            </span>
+          </div>
+        )}
+        {syncedMessage && (
+          <div
+            role="status"
+            style={{
+              marginBottom: 12,
+              padding: "8px 14px",
+              borderRadius: 8,
+              background: "#dcfce7",
+              color: "#166534",
+              border: "1px solid #4ade80",
+              fontSize: "0.875rem",
+              fontWeight: 500,
+            }}
+          >
+            {syncedMessage}
+          </div>
+        )}
         {children}
         <footer className="app-attribution">
           Developed by Senapathi Nagendra · CSMD · © 2026 All Rights Reserved

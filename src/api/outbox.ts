@@ -284,6 +284,13 @@ export async function syncOutbox(): Promise<{ synced: number; conflicts: number;
     }
 
     const remainingItems = await getOutboxItems();
+    if (synced > 0 && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("outbox-synced", {
+          detail: { synced, conflicts, remaining: remainingItems.length },
+        })
+      );
+    }
     return { synced, conflicts, remaining: remainingItems.length };
   } finally {
     isSyncing = false;
