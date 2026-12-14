@@ -59,12 +59,7 @@ export async function saveToOutbox(payload: OutboxPayload): Promise<OutboxItem> 
   const db = await openDB();
   const id = `outbox_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
-  if (!payload.operator_faculty_id && typeof localStorage !== "undefined") {
-    const savedOpId = localStorage.getItem("operator_faculty_id");
-    if (savedOpId) {
-      payload.operator_faculty_id = Number(savedOpId);
-    }
-  }
+  payload = structuredClone(payload);
 
   if (!payload.captured_at) {
     payload.captured_at = new Date().toISOString();
@@ -84,11 +79,12 @@ export async function saveToOutbox(payload: OutboxPayload): Promise<OutboxItem> 
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
     const req = store.put(item);
-    req.onsuccess = () => {
+    tx.oncomplete = () => {
       notifyOutboxChanged();
       resolve(item);
     };
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error || new Error("Offline save was aborted"));
   });
 }
 
@@ -170,29 +166,6 @@ export async function updateOutboxItemStatus(
   });
 }
 
-function checkDataConflict(payload: OutboxPayload, periodNumber: number, serverSession: any): boolean {
-  if (!serverSession) return false;
-  if (serverSession.status !== payload.status) return true;
-  if ((serverSession.remarks || "") !== (payload.remarks || "")) return true;
-
-  const periodMarks = payload.per_period_overrides?.[periodNumber] || payload.marks;
-  if (!periodMarks || periodMarks.length === 0) return false;
-
-  const serverRecordMap = new Map<number, string>();
-  (serverSession.records || []).forEach((r: any) => {
-    serverRecordMap.set(r.student_id, r.status);
-  });
-
-  for (const m of periodMarks) {
-    const serverStatus = serverRecordMap.get(m.student_id);
-    if (serverStatus && serverStatus !== m.status) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 let isSyncing = false;
 
 export async function syncOutbox(): Promise<{ synced: number; conflicts: number; remaining: number }> {
@@ -212,32 +185,8 @@ export async function syncOutbox(): Promise<{ synced: number; conflicts: number;
         continue;
       }
 
-      // Pre-check for session conflict on server for each period
-      let hasConflict = false;
-      for (const periodNumber of item.payload.period_numbers) {
-        try {
-          const res = await api.get("/faculty/attendance/session", {
-            params: {
-              section_id: item.payload.section_id,
-              date: item.payload.date,
-              period_number: periodNumber,
-            },
-          });
-          if (res.data && checkDataConflict(item.payload, periodNumber, res.data)) {
-            hasConflict = true;
-            break;
-          }
-        } catch {
-          /* if check fails, attempt normal post */
-        }
-      }
-
-      if (hasConflict) {
-        await updateOutboxItemStatus(
-          item.id,
-          "conflict",
-          "Session data on server was updated and differs from your offline submission."
-        );
+      if (!item.payload.operator_faculty_id) {
+        await updateOutboxItemStatus(item.id, "conflict", "Original faculty member is missing from this older offline item. Attendance is retained; contact an admin to recover it. It cannot be assigned automatically.");
         conflicts++;
         continue;
       }
@@ -260,6 +209,8 @@ export async function syncOutbox(): Promise<{ synced: number; conflicts: number;
             marks: item.payload.marks || [],
             remarks: item.payload.remarks || null,
             per_period_overrides: item.payload.per_period_overrides || {},
+            source: "offline_sync",
+            operator_faculty_id: item.payload.operator_faculty_id,
             captured_at: item.payload.captured_at,
             client_submission_id: item.payload.client_submission_id,
           },
@@ -272,7 +223,7 @@ export async function syncOutbox(): Promise<{ synced: number; conflicts: number;
         if (!err?.response) {
           // Network failure: stop replay
           break;
-        } else if (err?.response?.status === 409 || err?.response?.status === 400) {
+        } else if (err?.response?.status === 409 || err?.response?.status === 400 || err?.response?.status === 403) {
           await updateOutboxItemStatus(
             item.id,
             "conflict",

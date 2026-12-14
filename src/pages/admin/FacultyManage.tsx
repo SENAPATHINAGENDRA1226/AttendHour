@@ -66,7 +66,7 @@ export default function FacultyManage() {
         api.get<Section[]>("/admin/sections"),
       ]);
       setAllSubjects(subRes.data);
-      setAllSections(secRes.data);
+      setAllSections(secRes.data.filter((s: Section) => !s.is_archived && s.lifecycle !== "closed"));
     } catch { /* ignore */ }
   }
 
@@ -138,7 +138,8 @@ export default function FacultyManage() {
     setActionError("");
     setActionBusyId(id);
     try {
-      await api.patch(`/admin/faculty/${id}/toggle-active`);
+      const action = faculty.find(f => f.id === id)?.is_active ? "deactivate" : "toggle-active";
+      await api.patch(`/admin/faculty/${id}/${action}`);
       await load();
     } catch (err: any) {
       setActionError(err?.response?.data?.detail || err?.message || "Could not update faculty status.");
@@ -162,22 +163,6 @@ export default function FacultyManage() {
     }
   }
 
-  async function deleteFaculty(f: Faculty) {
-    if (!confirm(`Are you sure you want to PERMANENTLY delete faculty member '${f.full_name}'?`)) {
-      return;
-    }
-    setActionError("");
-    setActionBusyId(f.id);
-    try {
-      await api.delete(`/admin/faculty/${f.id}`);
-      if (expandedFacultyId === f.id) setExpandedFacultyId(null);
-      await load();
-    } catch (err: any) {
-      setActionError(err?.response?.data?.detail || err?.message || "Could not delete faculty account.");
-    } finally {
-      setActionBusyId(null);
-    }
-  }
 
   function startEdit(f: Faculty) {
     setEditItem(f);
@@ -430,7 +415,7 @@ export default function FacultyManage() {
                   {f.email && <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)" }}>{f.email}</div>}
                 </div>
                 <span className={`status-badge ${f.is_active ? "posted" : "pending"}`}>
-                  {f.is_active ? "Active" : "Disabled"}
+                  {f.is_active ? "Active" : "Inactive"}
                 </span>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button
@@ -455,21 +440,13 @@ export default function FacultyManage() {
                     onClick={() => toggleActive(f.id)}
                     disabled={actionBusyId === f.id}
                     style={{ fontSize: "0.78rem" }}
-                    aria-label={`${f.is_active ? "Disable" : "Enable"} faculty member ${f.full_name}`}
+                    aria-label={`${f.is_active ? "Deactivate" : "Reactivate"} faculty member ${f.full_name}`}
                   >
                     {actionBusyId === f.id ? (
                       <Spinner inline label="…" />
-                    ) : f.is_active ? "Disable" : "Enable"}
+                    ) : f.is_active ? "Deactivate" : "Reactivate"}
                   </button>
-                  <button
-                    className="btn danger"
-                    onClick={() => deleteFaculty(f)}
-                    disabled={actionBusyId === f.id}
-                    style={{ fontSize: "0.78rem" }}
-                    aria-label={`Delete faculty member ${f.full_name}`}
-                  >
-                    Delete
-                  </button>
+
                 </div>
               </div>
 

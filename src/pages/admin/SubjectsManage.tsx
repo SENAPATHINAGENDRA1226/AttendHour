@@ -82,7 +82,7 @@ export default function SubjectsManage() {
       ]);
       setSubjects(subRes.data);
       setFaculty(facRes.data);
-      setSections(secRes.data);
+      setSections(secRes.data.filter((s: Section) => !s.is_archived && s.lifecycle !== "closed"));
       setAllocations(allocRes.data);
     } catch (err: any) {
       setLoadError(err?.response?.data?.detail || err?.message || "Failed to load subjects and allocation data.");

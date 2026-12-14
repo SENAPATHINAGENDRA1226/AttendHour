@@ -185,14 +185,14 @@ export default function ClassesManage() {
   }
 
   async function deleteSection(sec: Section) {
-    if (!confirm(`Are you sure you want to PERMANENTLY delete section '${sec.display_name}'?`)) return;
+    if (!confirm(`Are you sure you want to archive section '${sec.display_name}'?`)) return;
     setSectionError("");
     setSectionBusy(true);
     try {
-      await api.delete(`/admin/sections/${sec.id}`);
+      await api.patch(`/admin/sections/${sec.id}/archive`);
       await load();
     } catch (err: any) {
-      setSectionError(err?.response?.data?.detail || err?.message || "Could not delete section.");
+      setSectionError(err?.response?.data?.detail || err?.message || "Could not archive section.");
     } finally {
       setSectionBusy(false);
     }
@@ -784,10 +784,10 @@ export default function ClassesManage() {
                           <button
                             className="btn danger"
                             onClick={() => deleteSection(s)}
-                            disabled={sectionBusy}
-                            aria-label={`Delete section ${s.display_name}`}
+                            disabled={sectionBusy || s.is_archived}
+                            aria-label={`Archive section ${s.display_name}`}
                           >
-                            Delete
+                            {s.is_archived ? "Archived" : "Archive"}
                           </button>
                         </td>
                       </tr>

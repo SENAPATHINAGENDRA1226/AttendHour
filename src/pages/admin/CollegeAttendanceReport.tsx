@@ -32,7 +32,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
   // Metadata
   const [collegeName, setCollegeName] = useState("AVANTHI INSTITUTE OF ENGINEERING AND TECHNOLOGY");
   const [academicYear, setAcademicYear] = useState("2026-27");
-  const [semester, setSemester] = useState("II Year – I Semester");
+  const [semester, setSemester] = useState("");
   const [department, setDepartment] = useState("Department of Computer Science and Engineering (AI & ML)");
   const [sectionName, setSectionName] = useState("Section A");
   const [reportDate, setReportDate] = useState(() => {
@@ -74,13 +74,14 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
     try {
       const endpoint = isFacultyView ? "/faculty/options/sections" : "/admin/sections";
       const res = await api.get<Section[]>(endpoint);
-      setSections(res.data);
-      if (res.data.length > 0) {
-        const targetId = selectedSectionId && res.data.some((s) => String(s.id) === selectedSectionId)
+      const published = res.data.filter(section => section.lifecycle !== "draft");
+      setSections(published);
+      if (published.length > 0) {
+        const targetId = selectedSectionId && published.some((s) => String(s.id) === selectedSectionId)
           ? selectedSectionId
-          : String(res.data[0].id);
+          : String(published[0].id);
         setSelectedSectionId(targetId);
-        const matchSec = res.data.find((s) => String(s.id) === targetId);
+        const matchSec = published.find((s) => String(s.id) === targetId);
         if (matchSec) setSectionName(matchSec.display_name);
       }
     } catch (err: any) {
@@ -377,7 +378,7 @@ export default function CollegeAttendanceReport({ defaultSectionId, isFacultyVie
               ) : sections.length > 0 ? (
                 sections.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.display_name}
+                    {s.display_name} · {s.academic_year} · Semester {s.semester_number || "unconfirmed"} ({s.lifecycle || "active"})
                   </option>
                 ))
               ) : (

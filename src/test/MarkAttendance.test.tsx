@@ -89,11 +89,13 @@ describe("MarkAttendance Component — Same vs Split Mode State Logic", () => {
           subject_id: 2,
           date: "2026-08-10",
           period_numbers: [1, 2],
+          client_submission_id: expect.any(String),
           per_period_overrides: {
             1: [{ student_id: 101, status: "present" }],
             2: [{ student_id: 101, status: "absent" }],
           },
-        })
+        }),
+        expect.objectContaining({ headers: expect.any(Object) })
       );
     });
   });
@@ -157,7 +159,9 @@ describe("MarkAttendance Component — Same vs Split Mode State Logic", () => {
           subject_id: 2,
           date: "2026-08-31",
           period_numbers: [3, 5],
-        })
+          client_submission_id: expect.any(String),
+        }),
+        expect.objectContaining({ headers: expect.any(Object) })
       );
     });
   });

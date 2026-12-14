@@ -18,6 +18,10 @@ export interface Department {
 }
 
 export interface Section {
+  semester_number?: number;
+  lifecycle?: "draft" | "active" | "closed";
+  source_section_id?: number | null;
+  is_archived?: boolean;
   id: number;
   department_id: number;
   year: number;

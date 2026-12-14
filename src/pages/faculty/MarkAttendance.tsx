@@ -3,10 +3,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { MarkStatus, SessionStatus, Student, LateCheckResponse } from "../../types";
 import { useAuth } from "../../context/AuthContext";
+import { captureOperatorId } from "../../api/operator";
 import Spinner from "../../components/Spinner";
 import ErrorBanner from "../../components/ErrorBanner";
 import { SidebarLayout } from "../../components/SidebarLayout";
-import { getOutboxItems, removeOutboxForSession, saveToOutbox, OutboxItem } from "../../api/outbox";
+import { getOutboxItems, saveToOutbox, OutboxItem } from "../../api/outbox";
 import {
   cacheRoster,
   cacheScheduledPeriods,
@@ -378,11 +379,11 @@ export default function MarkAttendance() {
       subject_name: subjectName,
       captured_at: capturedAt,
       client_submission_id: clientSubmissionId,
+      operator_faculty_id: captureOperatorId(),
     };
 
     try {
-      const res = await api.post("/faculty/attendance/post", payload);
-      await removeOutboxForSession(sectionId, date, periods);
+      const res = await api.post("/faculty/attendance/post", payload, { headers: { "X-Operator-Faculty-Id": payload.operator_faculty_id ? String(payload.operator_faculty_id) : "" } });
       const nowStr = new Date().toLocaleTimeString();
       const warningNote = res.data?.warnings?.length
         ? ` (${res.data.warnings[0].delay_display} late)`
@@ -436,6 +437,7 @@ export default function MarkAttendance() {
 
       {loadError && <ErrorBanner message={loadError} onRetry={load} />}
       {saveError && <ErrorBanner message={saveError} onDismiss={() => setSaveError("")} />}
+      {conflictItem && <ErrorBanner message={`Offline attendance needs review: ${conflictItem.conflictDetails || "The server could not accept this submission."} The original submission is retained on this device.`} />}
       {isNonAttendanceSubject && (
         <div style={{ background: "#fef3c7", border: "1px solid #f59e0b", color: "#92400e", padding: "12px 16px", borderRadius: 8, marginBottom: 16, display: "flex", alignItems: "center", gap: 10 }}>
           <span className="material-symbols-outlined" style={{ fontSize: 24, color: "#d97706" }}>info</span>

@@ -44,7 +44,7 @@ api.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${auth.token}`;
   }
   const operatorId = localStorage.getItem("operator_faculty_id");
-  if (operatorId) {
+  if (operatorId && !config.headers.has("X-Operator-Faculty-Id")) {
     config.headers = config.headers ?? {};
     config.headers["X-Operator-Faculty-Id"] = operatorId;
   }

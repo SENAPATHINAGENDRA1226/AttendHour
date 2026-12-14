@@ -104,7 +104,7 @@ export default function TimetableManage() {
         api.get<FacultyAllocation[]>("/admin/allocations"),
       ]);
       setFaculty(f.data);
-      setSections(s.data);
+      setSections(s.data.filter((section: Section) => !section.is_archived && section.lifecycle !== "closed"));
       setSubjects(sub.data);
       setEntries(t.data);
       setAllocations(a.data);

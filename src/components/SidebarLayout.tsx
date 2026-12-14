@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getOutboxItems } from "../api/outbox";
+import { getOutboxItems, OutboxItem } from "../api/outbox";
 
 interface SidebarLayoutProps {
   children: React.ReactNode;
@@ -16,12 +16,14 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({ children }) => {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   const [pendingCount, setPendingCount] = useState(0);
+  const [conflicts, setConflicts] = useState<OutboxItem[]>([]);
   const [syncedMessage, setSyncedMessage] = useState("");
 
   useEffect(() => {
     const refreshPending = async () => {
       const items = await getOutboxItems().catch(() => []);
       setPendingCount(items.filter((i) => i.status === "pending").length);
+      setConflicts(items.filter((i) => i.status === "conflict"));
     };
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -96,6 +98,7 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({ children }) => {
   ];
 
   const adminNav = [
+    { label: "Semester Rollover", path: "/admin/rollover", icon: "event_repeat" },
     { label: "Dashboard", path: "/admin", icon: "dashboard" },
     { label: "Faculty", path: "/admin/faculty", icon: "groups" },
     { label: "Subjects", path: "/admin/subjects", icon: "menu_book" },
@@ -237,6 +240,19 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({ children }) => {
             {syncedMessage}
           </div>
         )}
+        {conflicts.map(item => (
+          <div role="alert" className="card" key={item.id}>
+            <strong>Offline attendance needs review</strong>
+            <p>{item.payload.section_name || `Section ${item.payload.section_id}`} · {item.payload.date} · Periods {item.payload.period_numbers.join(", ")}</p>
+            <p>{item.conflictDetails} The original attendance is retained on this device. Contact an admin before submitting a replacement.</p>
+            <button className="btn secondary" onClick={() => {
+              const url = URL.createObjectURL(new Blob([JSON.stringify(item, null, 2)], { type: "application/json" }));
+              const link = document.createElement("a");
+              link.href = url; link.download = `${item.id}.json`; link.click();
+              URL.revokeObjectURL(url);
+            }}>Download original submission</button>
+          </div>
+        ))}
         {children}
         <footer className="app-attribution">
           Developed by Senapathi Nagendra · CSMD · © 2026 All Rights Reserved

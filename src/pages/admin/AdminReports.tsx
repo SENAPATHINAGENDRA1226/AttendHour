@@ -88,7 +88,7 @@ export default function AdminReports() {
     setSectionsError("");
     try {
       const secRes = await api.get<Section[]>("/admin/sections");
-      setSections(secRes.data);
+      setSections(secRes.data.filter((section: Section) => section.lifecycle !== "draft"));
       if (secRes.data.length > 0) setSectionId(String(secRes.data[0].id));
     } catch (err: any) {
       setSectionsError(err?.response?.data?.detail || err?.message || "Failed to load sections.");
@@ -262,7 +262,7 @@ export default function AdminReports() {
                 <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} required disabled={loadingSections || loading}>
                   <option value="">{loadingSections ? "Loading…" : "Select section…"}</option>
                   {sections.map((s) => (
-                    <option key={s.id} value={s.id}>{s.display_name}</option>
+                    <option key={s.id} value={s.id}>{s.display_name} · {s.academic_year} · Semester {s.semester_number || "unconfirmed"} ({s.lifecycle || "active"})</option>
                   ))}
                 </select>
               </div>
