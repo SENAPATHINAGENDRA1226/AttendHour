@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import { MarkStatus, SessionStatus, Student, LateCheckResponse } from "../../types";
+import { AttendanceSessionOut, MarkStatus, SessionStatus, Student, LateCheckResponse } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import { captureOperatorId } from "../../api/operator";
 import Spinner from "../../components/Spinner";
@@ -18,6 +18,14 @@ import {
 type RowState =
   | { mode: "same"; status: MarkStatus }
   | { mode: "split"; perPeriod: Record<number, MarkStatus> };
+
+type PeriodAttendance = {
+  status: SessionStatus;
+  remarks?: string | null;
+  records: OutboxItem["payload"]["marks"];
+};
+
+const DEFAULT_PERIODS = [1, 2, 3, 4, 5, 6, 7];
 
 export default function MarkAttendance() {
   const { auth, operator } = useAuth();
@@ -41,7 +49,7 @@ export default function MarkAttendance() {
   const isSubstitution = Boolean(ownerName && (ownerId ? ownerId !== currentOperatorId : ownerName !== currentOperatorName));
 
   const [availablePeriods, setAvailablePeriods] = useState<number[]>(
-    initialPeriods.length > 0 ? initialPeriods : [1, 2, 3, 4, 5, 6, 7]
+    initialPeriods.length > 0 ? initialPeriods : DEFAULT_PERIODS
   );
   const [postedPeriods, setPostedPeriods] = useState<number[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<number[]>(
@@ -56,8 +64,17 @@ export default function MarkAttendance() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [rows, setRows] = useState<Record<number, RowState>>({});
-  const [sessionStatus, setSessionStatus] = useState<SessionStatus>("held");
-  const [remarks, setRemarks] = useState("");
+  const [savedPeriods, setSavedPeriods] = useState<Record<number, PeriodAttendance>>({});
+  const [statusOverride, setSessionStatus] = useState<SessionStatus | null>(null);
+  const [remarksOverride, setRemarks] = useState<string | null>(null);
+  const firstPeriod = savedPeriods[periods[0]];
+  const sessionStatus = statusOverride ?? firstPeriod?.status ?? "held";
+  const remarks = remarksOverride ?? firstPeriod?.remarks ?? "";
+  const mixedSessionDetails = periods.some((period) => {
+    const saved = savedPeriods[period];
+    return (saved?.status ?? "held") !== (firstPeriod?.status ?? "held")
+      || (saved?.remarks ?? "") !== (firstPeriod?.remarks ?? "");
+  });
   const [isSplitMode, setIsSplitMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -120,13 +137,13 @@ export default function MarkAttendance() {
     setLoadError("");
     setConflictItem(null);
     setSavedTime(null);
+    setOfflineSaved(false);
+    setSaveError("");
     try {
-      const targetPeriod = periods.length > 0 ? periods[0] : (initialPeriods.length > 0 ? initialPeriods[0] : 1);
-
       const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
       // Execute all load tasks in parallel over the network for fast mobile response (with offline cache fallback)
-      const [outboxItems, schedRes, rosterRes, existingSessionRes] = await Promise.all([
+      const [outboxItems, schedRes, rosterRes] = await Promise.all([
         getOutboxItems().catch(() => []),
         !isOffline && sectionId && subjectId
           ? api.get<{ scheduled_periods: number[]; periods_posted: number[] }>(
@@ -137,31 +154,15 @@ export default function MarkAttendance() {
         !isOffline
           ? api.get<Student[]>(`/faculty/sections/${sectionId}/students`).catch(() => null)
           : Promise.resolve(null),
-        !isOffline && targetPeriod
-          ? api.get("/faculty/attendance/session", {
-              params: { section_id: sectionId, date, period_number: targetPeriod },
-            }).catch(() => null)
-          : Promise.resolve(null),
       ]);
 
-      const pendingItem = outboxItems?.find(
+      const matchingItems = outboxItems.filter(
         (item) =>
-          item.status === "pending" &&
           item.payload.section_id === sectionId &&
-          item.payload.date === date &&
-          item.payload.period_numbers.some((p) => periods.includes(p))
+          item.payload.subject_id === subjectId &&
+          item.payload.date === date
       );
-
-      if (outboxItems && outboxItems.length > 0) {
-        const conflict = outboxItems.find(
-          (item) =>
-            item.status === "conflict" &&
-            item.payload.section_id === sectionId &&
-            item.payload.date === date &&
-            item.payload.period_numbers.some((p) => periods.includes(p))
-        );
-        if (conflict) setConflictItem(conflict);
-      }
+      setConflictItem(matchingItems.find((item) => item.status === "conflict") ?? null);
 
       // Handle scheduled periods (network or cached)
       const resolvedSched = schedRes?.data || (sectionId && subjectId ? await getCachedScheduledPeriods(sectionId, subjectId, date) : null);
@@ -169,23 +170,42 @@ export default function MarkAttendance() {
         cacheScheduledPeriods(sectionId, subjectId, date, schedRes.data);
       }
 
-      if (resolvedSched) {
-        const sched = resolvedSched.scheduled_periods || [];
-        const posted = resolvedSched.periods_posted || [];
-        setPostedPeriods(posted);
-
-        if (sched.length > 0) {
-          setAvailablePeriods(sched);
-          setSelectedPeriods((prev) => {
-            const valid = prev.filter((p) => sched.includes(p));
-            return valid.length > 0 ? valid : [...sched];
+      const scheduled = resolvedSched?.scheduled_periods ?? [];
+      const selectable = scheduled.length ? scheduled : initialPeriods.length ? initialPeriods : DEFAULT_PERIODS;
+      const requested = initialPeriods.filter((period) => selectable.includes(period));
+      const selected = requested.length ? requested : scheduled.length ? selectable : [selectable[0]];
+      const periodDetails: Record<number, PeriodAttendance> = {};
+      const serverPeriods = new Set<number>();
+      if (!isOffline) {
+        await Promise.all(selectable.map(async (period) => {
+          const { data } = await api.get<AttendanceSessionOut | null>("/faculty/attendance/session", {
+            params: { section_id: sectionId, date, period_number: period },
           });
-        } else if (initialPeriods.length > 0) {
-          setAvailablePeriods(initialPeriods);
-        }
-      } else if (initialPeriods.length > 0) {
-        setAvailablePeriods(initialPeriods);
+          if (data && data.subject_id !== subjectId) {
+            throw new Error(`Period ${period} already has attendance for a different subject. Contact an admin to review it.`);
+          }
+          if (data) {
+            periodDetails[period] = data;
+            serverPeriods.add(period);
+          }
+        }));
       }
+      let loadedPending = false;
+      for (const item of matchingItems.filter((item) => item.status === "pending")) {
+        const payload = item.payload;
+        for (const period of payload.period_numbers) {
+          if (!selectable.includes(period) || serverPeriods.has(period)) continue;
+          periodDetails[period] = {
+            status: payload.status,
+            remarks: payload.remarks ?? null,
+            records: payload.per_period_overrides?.[period] ?? payload.marks,
+          };
+          loadedPending = true;
+        }
+      }
+      setAvailablePeriods(selectable);
+      setSelectedPeriods(selected);
+      setPostedPeriods([...new Set([...(resolvedSched?.periods_posted ?? []), ...serverPeriods])]);
 
       // Handle roster (network or cached) & existing attendance session
       let studentData: Student[] | null = rosterRes?.data ?? null;
@@ -205,28 +225,31 @@ export default function MarkAttendance() {
 
       setStudents(studentData);
 
+      const marksByPeriod = new Map(selectable.map((period) => [
+        period,
+        new Map(periodDetails[period]?.records.map((record) => [record.student_id, record.status])),
+      ]));
       const initial: Record<number, RowState> = {};
-      studentData.forEach((s) => { initial[s.id] = { mode: "same", status: "present" }; });
-
-      if (existingSessionRes?.data) {
-        const existingData = existingSessionRes.data;
-        setSessionStatus(existingData.status);
-        setRemarks(existingData.remarks || "");
-        if (existingData.records) {
-          existingData.records.forEach((r: any) => {
-            initial[r.student_id] = { mode: "same", status: r.status };
-          });
+      let split = false;
+      for (const student of studentData) {
+        const perPeriod: Record<number, MarkStatus> = {};
+        for (const period of selectable) {
+          perPeriod[period] = marksByPeriod.get(period)?.get(student.id) ?? "present";
         }
-        setSavedTime("Loaded from database");
-      } else if (pendingItem) {
-        setSessionStatus(pendingItem.payload.status);
-        setRemarks(pendingItem.payload.remarks || "");
-        (pendingItem.payload.marks || []).forEach((m) => {
-          initial[m.student_id] = { mode: "same", status: m.status };
-        });
-        setOfflineSaved(true);
+        const status = perPeriod[selectable[0]];
+        if (selectable.some((period) => perPeriod[period] !== status)) {
+          initial[student.id] = { mode: "split", perPeriod };
+          split = true;
+        } else {
+          initial[student.id] = { mode: "same", status };
+        }
       }
-
+      setSavedPeriods(periodDetails);
+      setSessionStatus(null);
+      setRemarks(null);
+      setIsSplitMode(split);
+      if (serverPeriods.size) setSavedTime("Loaded from database");
+      setOfflineSaved(loadedPending);
       setRows(initial);
       setIsDirty(false);
     } catch (err: any) {
@@ -248,7 +271,7 @@ export default function MarkAttendance() {
       }
       const current = r[studentId];
       const perPeriod = current.mode === "split" ? { ...current.perPeriod } : {};
-      periods.forEach((p) => {
+      availablePeriods.forEach((p) => {
         if (!(p in perPeriod)) perPeriod[p] = current.mode === "same" ? current.status : "present";
       });
       perPeriod[period] = status;
@@ -256,7 +279,20 @@ export default function MarkAttendance() {
     });
   }
 
+  function selectPeriods(next: number[]) {
+    setSelectedPeriods(next);
+    setSessionStatus(null);
+    setRemarks(null);
+    setIsDirty(true);
+  }
+
   function toggleSplitMode(enableSplit: boolean) {
+    if (enableSplit === isSplitMode) return;
+    if (!enableSplit && Object.values(rows).some((row) =>
+      row.mode === "split" && new Set(Object.values(row.perPeriod)).size > 1
+    ) && !confirm("Use the first selected period’s marks for all periods? This replaces differences between periods.")) {
+      return;
+    }
     setIsSplitMode(enableSplit);
     setIsDirty(true);
     setRows((r) => {
@@ -266,10 +302,10 @@ export default function MarkAttendance() {
         if (enableSplit) {
           const baseStatus = cur.mode === "same" ? cur.status : "present";
           const perPeriod: Record<number, MarkStatus> = {};
-          periods.forEach((p) => { perPeriod[p] = baseStatus; });
+          availablePeriods.forEach((p) => { perPeriod[p] = baseStatus; });
           next[s.id] = { mode: "split", perPeriod };
         } else {
-          next[s.id] = { mode: "same", status: "present" };
+          next[s.id] = { mode: "same", status: cur.mode === "same" ? cur.status : cur.perPeriod[periods[0]] ?? "present" };
         }
       });
       return next;
@@ -282,7 +318,10 @@ export default function MarkAttendance() {
       const next = { ...r };
       students.forEach((s) => {
         if (isSplitMode) {
-          const perPeriod: Record<number, MarkStatus> = {};
+          const current = r[s.id];
+          const perPeriod = current.mode === "split"
+            ? { ...current.perPeriod }
+            : Object.fromEntries(availablePeriods.map((period) => [period, current.status]));
           periods.forEach((p) => { perPeriod[p] = status; });
           next[s.id] = { mode: "split", perPeriod };
         } else {
@@ -300,12 +339,14 @@ export default function MarkAttendance() {
       students.forEach((s) => {
         const cur = r[s.id];
         if (!cur) return;
-        if (cur.mode === "same") {
+        if (cur.mode === "same" && !isSplitMode) {
           next[s.id] = { mode: "same", status: cur.status === "present" ? "absent" : "present" };
         } else {
-          const perPeriod: Record<number, MarkStatus> = {};
+          const perPeriod = cur.mode === "split"
+            ? { ...cur.perPeriod }
+            : Object.fromEntries(availablePeriods.map((period) => [period, cur.status]));
           periods.forEach((p) => {
-            perPeriod[p] = cur.perPeriod[p] === "present" ? "absent" : "present";
+            perPeriod[p] = perPeriod[p] === "present" ? "absent" : "present";
           });
           next[s.id] = { mode: "split", perPeriod };
         }
@@ -333,6 +374,7 @@ export default function MarkAttendance() {
   const attendancePct = students.length > 0 ? ((presentCount / students.length) * 100).toFixed(1) : "0.0";
 
   async function handleSave() {
+    if (loadError || mixedSessionDetails) return;
     if (periods.length === 0) {
       alert("Please select at least one period before saving.");
       return;
@@ -436,6 +478,7 @@ export default function MarkAttendance() {
       </div>
 
       {loadError && <ErrorBanner message={loadError} onRetry={load} />}
+      {mixedSessionDetails && <ErrorBanner message="These periods have different saved statuses or remarks. Select one period at a time to edit them." />}
       {saveError && <ErrorBanner message={saveError} onDismiss={() => setSaveError("")} />}
       {conflictItem && <ErrorBanner message={`Offline attendance needs review: ${conflictItem.conflictDetails || "The server could not accept this submission."} The original submission is retained on this device.`} />}
       {isNonAttendanceSubject && (
@@ -558,10 +601,7 @@ export default function MarkAttendance() {
                 type="button"
                 className="btn secondary"
                 style={{ padding: "3px 10px", fontSize: "0.78rem", cursor: "pointer" }}
-                onClick={() => {
-                  setSelectedPeriods([...availablePeriods]);
-                  setIsDirty(true);
-                }}
+                onClick={() => selectPeriods([...availablePeriods])}
               >
                 Select All
               </button>
@@ -588,12 +628,9 @@ export default function MarkAttendance() {
                   justifyContent: "center",
                   gap: 6,
                 }}
-                onClick={() => {
-                  setSelectedPeriods((prev) =>
-                    prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p].sort((a, b) => a - b)
-                  );
-                  setIsDirty(true);
-                }}
+                onClick={() => selectPeriods(
+                  isSel ? periods.filter((period) => period !== p) : [...periods, p].sort((a, b) => a - b)
+                )}
               >
                 <span>Period {p}</span>
                 {isPosted && (
@@ -770,7 +807,7 @@ export default function MarkAttendance() {
                         </>
                       ) : (
                         periods.map((p) => {
-                          const curStatus = row?.mode === "split" ? row.perPeriod[p] || "present" : "present";
+                          const curStatus = row?.mode === "split" ? row.perPeriod[p] || "present" : row?.status ?? "present";
                           return (
                             <div key={p} style={{ display: "flex", gap: 2, marginRight: 6, alignItems: "center" }}>
                               <span style={{ fontSize: "0.72rem", color: "var(--ink-soft)", marginRight: 2 }}>P{p}:</span>
@@ -806,7 +843,7 @@ export default function MarkAttendance() {
         <button
           className="btn large"
           onClick={handleSave}
-          disabled={saving || periods.length === 0 || isNonAttendanceSubject}
+          disabled={saving || Boolean(loadError) || mixedSessionDetails || periods.length === 0 || isNonAttendanceSubject}
           style={{ minWidth: 260, fontSize: "1.05rem", padding: "14px 28px", boxShadow: "0 4px 14px rgba(107, 70, 193, 0.3)" }}
         >
           {saving ? (

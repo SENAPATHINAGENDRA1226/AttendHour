@@ -23,6 +23,67 @@ describe("MarkAttendance Component — Same vs Split Mode State Logic", () => {
     vi.clearAllMocks();
   });
 
+  it("preserves each saved period's marks when faculty reopens and resaves attendance", async () => {
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url.includes("/students")) {
+        return { data: [{ id: 101, roll_no: "A01", name: "Alice Smith", order_no: 1 }] };
+      }
+      if (url === "/faculty/scheduled-periods") {
+        return { data: { scheduled_periods: [1, 2], periods_posted: [1, 2] } };
+      }
+      if (url === "/faculty/attendance/session") {
+        const params = config?.params as { period_number?: number } | undefined;
+        const status = params?.period_number === 1 ? "present" : "absent";
+        return { data: { subject_id: 2, status: "held", remarks: "Original", records: [{ student_id: 101, status }] } };
+      }
+      return { data: null };
+    });
+    vi.mocked(api.post).mockResolvedValueOnce({ data: [] });
+    render(<AuthProvider><MemoryRouter initialEntries={[
+      "/faculty/mark?section_id=1&subject_id=2&date=2026-08-10&periods=1,2",
+    ]}><MarkAttendance /></MemoryRouter></AuthProvider>);
+
+    await screen.findByText(/loaded from database/i);
+    fireEvent.click(screen.getByRole("button", { name: /submit attendance/i }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      "/faculty/attendance/post",
+      expect.objectContaining({
+        remarks: "Original",
+        per_period_overrides: {
+          1: [{ student_id: 101, status: "present" }],
+          2: [{ student_id: 101, status: "absent" }],
+        },
+      }),
+      expect.anything(),
+    ));
+  });
+
+  it("requires separate edits when saved session statuses differ", async () => {
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url.includes("/students")) {
+        return { data: [{ id: 101, roll_no: "A01", name: "Alice Smith", order_no: 1 }] };
+      }
+      if (url === "/faculty/scheduled-periods") {
+        return { data: { scheduled_periods: [1, 2], periods_posted: [1, 2] } };
+      }
+      if (url === "/faculty/attendance/session") {
+        const params = config?.params as { period_number?: number } | undefined;
+        const status = params?.period_number === 1 ? "held" : "holiday";
+        return { data: { subject_id: 2, status, records: [] } };
+      }
+      return { data: null };
+    });
+    render(<AuthProvider><MemoryRouter initialEntries={[
+      "/faculty/mark?section_id=1&subject_id=2&date=2026-08-10&periods=1,2",
+    ]}><MarkAttendance /></MemoryRouter></AuthProvider>);
+
+    expect(await screen.findByText(/different saved statuses or remarks/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /submit attendance/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /period 1/i }));
+    expect(screen.getByText(/College Holiday/)).toHaveClass("active");
+    expect(screen.getByRole("button", { name: /submit attendance/i })).toBeEnabled();
+  });
+
   it("handles same vs split mode toggle cleanly for a two-period session", async () => {
     const mockStudents = [
       { id: 101, roll_no: "23CS01", name: "Alice Smith", order_no: 1 },
@@ -33,7 +94,7 @@ describe("MarkAttendance Component — Same vs Split Mode State Logic", () => {
         return Promise.resolve({ data: mockStudents });
       }
       if (url.includes("/session")) {
-        return Promise.resolve({ data: { status: "held", records: [] } });
+        return Promise.resolve({ data: { subject_id: 2, status: "held", records: [] } });
       }
       return Promise.reject(new Error("Not found"));
     });
